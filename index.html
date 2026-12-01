@@ -1,0 +1,1521 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Camera Shader</title>
+<style>
+/* Panel look = Omar's GFX design 2026-11-06 (design/rcp-panel-gfx.webp); study outline = design/rcp-wire-outline.webp */
+:root{
+  --bg:#07090c; --ink:#e9ecef; --dim:#8b93a0; --seg:#ff9a1f; --segbg:#140d05;
+  --amber:#ffb020; --accent:#00d0ff; --sec:#232933; --line:#aeb4bc;
+  --screw:#08090b 0 1.3px,#7d8796 1.9px 3.1px,#15181d 3.5px,transparent 4.1px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:12px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none;overflow:hidden;overscroll-behavior:none}
+body{display:flex;justify-content:center;align-items:flex-start}
+/* The whole game is one RCP strip, designed at iPhone 16 size (393 x 852) and scaled to the window. */
+#rcp{position:relative;width:393px;height:852px;flex:none;background:linear-gradient(90deg,#363d48,#4b5461 50%,#363d48);border:1px solid #0a0c0f;border-radius:10px;padding:3px 6px;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.ear{height:20px;flex:none;border-radius:6px;border:1px solid #0b0d10;box-shadow:inset 0 1px 0 #8a94a3;
+  background-image:radial-gradient(circle at 15px 50%,var(--screw)),radial-gradient(circle at calc(100% - 15px) 50%,var(--screw)),
+  radial-gradient(circle at 50% 50%,#000 0 6px,#5c6573 6.6px 8.4px,transparent 9px),linear-gradient(#59626f,#2d333d)}
+.sec{flex:none;background-color:var(--sec);border:1px solid #0b0e12;border-radius:6px;padding:5px 8px;position:relative;box-shadow:inset 0 1px 0 #3f4856,inset 0 16px 22px -16px #ffffff12,0 1px 0 #59626f}
+.screws{background-image:radial-gradient(circle at 8px 8px,var(--screw)),radial-gradient(circle at calc(100% - 8px) 8px,var(--screw)),
+  radial-gradient(circle at 8px calc(100% - 8px),var(--screw)),radial-gradient(circle at calc(100% - 8px) calc(100% - 8px),var(--screw))}
+.sec.locked::after{content:attr(data-lock);position:absolute;inset:0;background:#0d0f12d9;border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:800;letter-spacing:.12em;font-size:9px;color:var(--dim);text-align:center;z-index:2}
+/* keys: light grey caps, lit = orange / green / red */
+.key{appearance:none;border:1px solid #07090b;border-radius:5px;background:linear-gradient(#f4f5f7,#cdd1d6 55%,#a8adb4);color:#1a1d22;font:800 9px/1 -apple-system,Helvetica,Arial,sans-serif;letter-spacing:.04em;padding:0 5px;height:22px;min-width:40px;cursor:pointer;box-shadow:inset 0 1px 0 #fff,0 2px 0 #05070a,0 3px 5px #0009;touch-action:manipulation}
+.key:active{transform:translateY(1px)}
+.key.on{background:linear-gradient(#ffd27a,#f7a21b 60%,#d9820a);box-shadow:inset 0 1px 0 #fff6,0 2px 0 #05070a,0 0 9px #ffa62a99}
+.key.g.on{background:linear-gradient(#a6ffa0,#3bd94a 60%,#22a832);box-shadow:inset 0 1px 0 #fff6,0 2px 0 #05070a,0 0 9px #3bd94a99}
+.key.r.on{background:linear-gradient(#ff8a7a,#e8262a 60%,#b81418);box-shadow:inset 0 1px 0 #fff4,0 2px 0 #05070a,0 0 10px #ff3b3b99;color:#fff}
+.key[disabled],.key.off{opacity:.38;cursor:default}
+.key.run{animation:blink .25s steps(2) infinite}
+@keyframes blink{50%{filter:brightness(1.6)}}
+.lbl{font-size:8px;font-weight:800;letter-spacing:.08em;color:#d6dadf;text-align:center;margin-top:2px;white-space:nowrap}
+.pill{font-size:9px;font-weight:800;letter-spacing:.06em;border-radius:4px;padding:2px 7px;background:#4c5563;color:#eef0f3;border:1px solid #8d97a455}
+.pill.std{background:#1f8b3c;color:#fff;border-color:#86e8a0}
+.pill.mod{background:#c36f10;color:#fff;border-color:#ffc078}
+.seg{background:var(--segbg);border:1px solid #000;box-shadow:inset 0 0 0 1px #2c3038,inset 0 2px 6px #000;border-radius:4px;color:var(--seg);font:700 19px/1 "Courier New",monospace;text-shadow:0 0 6px #ff8a1f99;padding:4px 6px;min-width:44px;text-align:center}
+.row{display:flex;align-items:center;gap:6px}
+.col{display:flex;flex-direction:column;align-items:center;gap:3px}
+.sp{flex:1}
+/* 1. header */
+.head{display:flex;align-items:center;justify-content:space-between;height:28px;padding:0 10px;background-color:#191d24}
+.logo{display:inline-block;font:900 22px/1 -apple-system,Helvetica,Arial,sans-serif;letter-spacing:-.01em;color:#f4f5f7;transform:scaleX(.82);transform-origin:left center;text-shadow:0 2px 0 #000}
+.model{font:800 15px/1 -apple-system,Helvetica,Arial,sans-serif;letter-spacing:.02em;color:#f4f5f7;transform:scaleX(.9);transform-origin:right center}
+/* 2. F keys + status */
+.fsec{padding:3px 18px 2px}
+.frow{display:flex;justify-content:space-between}
+.fcol{display:flex;flex-direction:column;align-items:center;gap:2px}
+.fk{min-width:46px;height:22px;font-size:10px}
+.cap2{font-size:7px;font-weight:800;letter-spacing:.08em;color:#c6cbd1;white-space:nowrap}
+.statrow{display:flex;justify-content:space-between;align-items:center;margin-top:2px;font:700 8px/1 "Courier New",monospace;color:#9fd8ff}
+.statrow b{color:#fff}
+.led{display:flex;align-items:center;gap:4px;font:800 8px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.08em;color:#d6dadf}
+.led i{width:8px;height:8px;border-radius:50%;background:radial-gradient(#ffe08a,#f0a020);box-shadow:0 0 6px #ffb020}
+/* 3. the picture (LCD position) */
+.scrsec{padding:4px 32px}
+.bezel{background:#0c0f13;border-radius:6px;padding:4px;border:1px solid #000;box-shadow:inset 0 0 0 2px #39404b}
+.screen{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:3px;overflow:hidden}
+.screen canvas#view,.mrack .screen canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.glass{position:absolute;inset:0;pointer-events:none;background:linear-gradient(118deg,transparent 0 34%,#ffffff16 34% 39%,transparent 39% 44%,#ffffff10 44% 47%,transparent 47% 70%,#ffffff12 70% 76%,transparent 76%),linear-gradient(#141a24,#0a0d12)}
+.ovl{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px}
+.ovl.hide,.hide{display:none!important}
+.count{position:absolute;top:5px;left:6px;color:#fff;font:800 8px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.12em;background:#000b;border-radius:3px;padding:4px 6px}
+.count.num{font:900 22px/1 -apple-system,Helvetica,sans-serif;letter-spacing:0;min-width:30px;text-align:center;padding:4px 7px}
+#rcp.study .count{color:#fff!important}
+.count.rec{color:#ff5a5a}
+.hintflag{position:absolute;top:5px;right:6px;font:800 8px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.1em;background:#3bd94ae0;color:#06210b;border-radius:3px;padding:4px 6px}
+.hintflag.warn{background:#e8262ae8;color:#fff}
+#msg{justify-content:flex-end;padding-bottom:10px}
+#msg .sub{font-size:10px;color:#e6e8eb;text-shadow:0 1px 4px #000;margin-bottom:6px}
+#menustrip,.mrack [data-mid=menustrip]{position:absolute;left:0;right:0;bottom:0;background:#0b1830e8;border-top:1px solid #2c5aa0;display:grid;grid-template-columns:repeat(4,1fr);font:700 8px/1.15 "Courier New",monospace}
+#menustrip .ttl,.mrack [data-mid=menustrip] .ttl{position:absolute;top:-14px;left:0;background:#2c5aa0;color:#fff;padding:2px 5px;font-size:7.5px;letter-spacing:.06em;white-space:nowrap}
+#menustrip .cell,.mrack [data-mid=menustrip] .cell{padding:3px 4px;border-left:1px solid #2c5aa055;color:#cfe0ff}
+#menustrip .cell b,.mrack [data-mid=menustrip] .cell b{display:block;color:#fff;font-size:11px}
+/* knobs: black, white pointer line; paint knobs have a lit colour ring */
+.knob{--kr:15px;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 50% 32%,#454a52 0,#17191c 55%,#050506 100%);box-shadow:0 0 0 2px #08090b,0 0 0 3px #3d444f,0 4px 7px #000d,inset 0 1px 1px #ffffff2a;position:relative;cursor:ns-resize;touch-action:none}
+.knob .ptr{position:absolute;left:50%;top:50%;width:0;height:0}
+.knob .ptr::after{content:"";position:absolute;left:-1.5px;top:calc(var(--kr) * -1 + 2px);width:3px;height:calc(var(--kr) * .62);background:#f2f3f5;border-radius:2px;box-shadow:0 0 2px #000}
+.knob.big{--kr:18px;width:40px;height:40px}
+.knob.big .ptr::after{background:#9aa1ab;width:2px;left:-1px}
+.knob.R{box-shadow:0 0 0 2px #08090b,0 0 0 5px #ff2a2a,0 0 12px 4px #ff2a2a66,0 4px 7px #000d,inset 0 1px 1px #ffffff2a}
+.knob.G{box-shadow:0 0 0 2px #08090b,0 0 0 5px #2fe05a,0 0 12px 4px #2fe05a55,0 4px 7px #000d,inset 0 1px 1px #ffffff2a}
+.knob.B{box-shadow:0 0 0 2px #08090b,0 0 0 5px #2a7bff,0 0 12px 4px #2a7bff66,0 4px 7px #000d,inset 0 1px 1px #ffffff2a}
+.kv{font:700 9px/1 "Courier New",monospace;color:#f2f3f5;min-height:9px;margin-top:3px}
+.updn{display:flex;flex-direction:column;gap:3px}
+.updn .key{height:15px;min-width:28px;font-size:8px}
+/* 4. menu knobs + white balance */
+.krow5{display:flex;justify-content:space-between;padding:2px 4px 0}
+.krow5.off .knob{opacity:.35;cursor:default}
+.wbrow{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:4px}
+.wbl{font-size:9px;font-weight:800;letter-spacing:.08em;color:#e6e9ed}
+/* 5. R/G/B PED row */
+.rowlbl{font-size:9px;font-weight:800;letter-spacing:.1em;color:#e6e9ed;text-align:center;margin-bottom:2px;line-height:1.1}
+.pedrow{display:flex;justify-content:space-between}
+.pedrow .key{min-width:43px;padding:0 3px;height:21px}
+/* 6. ND / CC / M.GAIN */
+.ndrow{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.vsep{width:1px;align-self:stretch;background:#5d6672;margin:4px 0}
+/* 7. paint */
+.knobrow{display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;align-items:start;padding-top:4px}
+.grouplbl{font-size:8px;line-height:1.1;font-weight:800;letter-spacing:.12em;color:#e6e9ed;text-align:center;border-top:1px solid #5d6672;margin:2px 22px 0;padding-top:2px}
+.midlbl{font-size:8px;line-height:1.1;font-weight:800;letter-spacing:.1em;color:#fff;text-align:center;margin:1px 0 -3px}
+/* 8. iris */
+#irisBlk,.mrack [data-mid=irisBlk]{flex:1;min-height:0}
+.irisgrp{display:grid;grid-template-columns:84px 1fr 120px;gap:8px;align-items:stretch;height:100%}
+.lever{width:96px;height:100%;margin:0 auto;border-radius:12px;background:linear-gradient(90deg,#14171c,#2a2f37 50%,#14171c);border:1px solid #000;box-shadow:inset 0 0 0 2px #4a525e;position:relative;touch-action:none;cursor:ns-resize}
+.lever .slot{position:absolute;left:50%;top:20px;bottom:20px;width:12px;margin-left:-6px;background:#030405;border-radius:6px;box-shadow:inset 0 1px 3px #000}
+.lever .handle{position:absolute;left:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:radial-gradient(circle at 50% 30%,#cfd4da,#7c838d 45%,#3a3f46 75%);border:2px solid #0d0e10;box-shadow:0 0 0 4px #2c3139,0 0 0 5px #6b7380,0 7px 12px #000d}
+.lever .handle::after{content:"";position:absolute;left:50%;top:50%;width:32px;height:32px;margin:-16px;border-radius:50%;background:radial-gradient(circle at 45% 35%,#eef0f3,#a2a8b1 55%,#6b717a);border:1px solid #2a2e33}
+.lever .ends{position:absolute;left:0;right:0;font-size:9px;font-weight:800;letter-spacing:.06em;text-align:center;color:#eef0f3}
+.take{height:46px;width:100%;font-size:18px;letter-spacing:.06em;border-radius:7px}
+.take.live{box-shadow:inset 0 1px 0 #fff,0 2px 0 #05070a,0 0 12px #ffffff88}
+/* full-panel overlays (title, result) */
+.panelovl{position:absolute;inset:0;z-index:10;background:#090b0ef2;display:flex;flex-direction:column;padding:14px 12px;overflow:auto;gap:8px}
+.panelovl h1{margin:6px 0 0;font-size:24px;letter-spacing:.16em;text-align:center}
+.panelovl .sub{color:#cfd3d8;font-size:12px;text-align:center}
+.dcard{border:1px solid #3d434b;border-radius:9px;background:#11151b;padding:10px;cursor:pointer;text-align:left}
+.dcard.sel{border-color:var(--accent)}
+.dcard h3{margin:0 0 3px;font-size:14px;letter-spacing:.12em}
+.dcard p{margin:0;color:var(--dim);font-size:11px}
+.dcard .st{margin-top:5px;font-size:11px;color:#cfd3d8}
+/* home / start / how / stats screens */
+#title{padding:0;background:#0b0d10}
+.scr{display:flex;flex-direction:column;gap:10px;padding:18px 16px 16px;min-height:100%;box-sizing:border-box}
+.scr.hide{display:none}
+.grow{flex:1}
+/* Home art (Omar 2026-11-06, option 3): ENG RACK B is the bottom layer behind everything; the floor above PLAY stays empty */
+#homeScr{position:relative;isolation:isolate}
+#homeScr > *{position:relative;z-index:1}
+#homeScr > .rackBg{position:absolute;z-index:0;left:0;top:0;width:100%;height:auto;pointer-events:none;filter:brightness(.5);
+  -webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+.floor{flex:1;min-height:120px;position:relative}
+/* the CORRECT/WRONG monitor sits inside ENG RACK B's display, under the rack's own AV EDUCATE header (rack px 48,258 -> 467,527 of 510 wide) */
+#homeScr > .mon{position:absolute;z-index:1;margin:0;aspect-ratio:auto;border:1px solid #000;border-radius:4px;box-shadow:none;
+  left:calc(100% * 48 / 510);top:calc(var(--rw) * 258 / 510);width:calc(100% * 419 / 510);height:calc(var(--rw) * 269 / 510)}
+#homeScr{--rw:391px}
+/* Omar 2026-11-07: bottom of CAMERA 5 px above the seam between the CH1/CH2 unit and the grey unit (~89 px),
+   and the title + tagline start at his green line, just right of the rack-mount screws (~32 px) */
+#homeScr h1.big{margin-top:42px}
+#homeScr{padding-bottom:105px} /* Omar 2026-11-07: PLAY, HOW TO PLAY / STATS + totals 25 px below his green-line spot (PLAY top ~617 px) */
+#homeScr h1.big,#homeScr .tag{margin-left:16px}
+#homeScr h1.big,#homeScr .tag,#homeScr .brandrow{text-shadow:0 2px 6px #000,0 0 14px #000}
+.brandrow{display:flex;justify-content:space-between;font-size:11px;font-weight:800;letter-spacing:.18em;color:var(--dim)}
+.panelovl h1.big{margin:14px 0 0;font:900 34px/1.02 -apple-system,Helvetica,sans-serif;letter-spacing:.12em;text-align:left}
+.tag{font-size:13px;color:var(--dim)}
+.mon{position:relative;margin-top:8px;aspect-ratio:16/9;border:3px solid #2c3139;border-radius:6px;overflow:hidden;background:#000;box-shadow:0 0 0 1px #000}
+.mon img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#monB{filter:brightness(1.45) sepia(.35) saturate(1.7) hue-rotate(-12deg) contrast(.85);clip-path:inset(0 0 0 50%);animation:wipe 6s ease-in-out infinite}
+.mline{position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 6px #000;animation:wipeL 6s ease-in-out infinite}
+@keyframes wipe{0%,100%{clip-path:inset(0 0 0 22%)}50%{clip-path:inset(0 0 0 78%)}}
+@keyframes wipeL{0%,100%{left:22%}50%{left:78%}}
+.mlab{position:absolute;top:6px;font-size:10px;font-weight:900;letter-spacing:.12em;background:#000b;padding:2px 6px;border-radius:3px}
+.mlab.l{left:6px}.mlab.r{right:6px}
+.bigbtn{all:unset;box-sizing:border-box;display:block;width:100%;text-align:center;cursor:pointer;background:var(--seg);color:#1a1005;font:900 22px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.2em;padding:17px;border-radius:8px;box-shadow:inset 0 1px 0 #ffd29a,0 3px 0 #6b3a05}
+.bigbtn:active{transform:translateY(2px);box-shadow:inset 0 1px 0 #ffd29a,0 1px 0 #6b3a05}
+.btnrow{display:flex;gap:8px}
+.greybtn{all:unset;box-sizing:border-box;flex:1;text-align:center;cursor:pointer;background:#d9dde2;color:#1a1d22;font:800 12px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.12em;padding:13px 6px;border-radius:7px;box-shadow:inset 0 1px 0 #fff,0 2px 0 #05070a}
+.greybtn:active{transform:translateY(1px)}
+.tot{font-size:11px;color:var(--dim);text-align:center}
+.toprow{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;letter-spacing:.18em;color:var(--dim)}
+.backbtn{all:unset;cursor:pointer;background:#2c3139;color:#d5d9de;font:800 11px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.1em;padding:7px 10px;border-radius:6px}
+.dcard{border-width:2px}
+.dcard.sel{border-color:var(--seg)}
+.dcard .hd{display:flex;justify-content:space-between;align-items:center}
+.dcard .stz{color:var(--amber);font-size:13px;letter-spacing:1px}
+.dcard .stz i{font-style:normal;color:#3a3f46}
+.dcard .lp{font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--seg)}
+.chips{margin-top:4px}
+.chip{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.06em;padding:2px 6px;border-radius:4px;background:#2c3139;color:#cfd3d8;margin:3px 3px 0 0}
+.hsteps{margin:4px 0 0;padding:0;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:10px}
+.hsteps li{counter-increment:s;position:relative;padding-left:36px;font-size:12px;color:#cfd3d8;line-height:1.4}
+.hsteps li::before{content:counter(s);position:absolute;left:0;top:0;width:26px;height:26px;border-radius:50%;background:var(--seg);color:#1a1005;font:900 14px/26px -apple-system,Helvetica,sans-serif;text-align:center}
+.hsteps b{display:block;color:#fff;letter-spacing:.14em;font-size:12px}
+.hnote{font-size:11px;color:#cfd3d8;border:1px solid #2c3139;border-radius:8px;padding:8px 10px;line-height:1.4}
+.hnote b{color:#fff;letter-spacing:.1em}
+.manual{display:flex;gap:10px;align-items:flex-start;margin-top:2px}
+.mrackbox{flex:none;width:197px;height:426px;overflow:hidden;border-radius:6px}
+.mrack{width:393px;height:852px;transform:scale(.5);transform-origin:0 0;background:linear-gradient(90deg,#363d48,#4b5461 50%,#363d48);border:1px solid #0a0c0f;border-radius:10px;padding:3px 6px;display:flex;flex-direction:column;gap:2px;box-sizing:border-box;cursor:pointer}
+.mrack *{cursor:pointer}
+.mrack .mhit{outline:4px solid var(--seg)!important;outline-offset:4px;border-radius:8px;position:relative;z-index:3}
+.mcol{flex:1;min-width:0;height:426px;display:flex;flex-direction:column;gap:8px}
+.mcard{flex:0 1 auto;min-height:0;overflow-y:auto;border:1px solid #2c3139;border-radius:8px;padding:9px 10px;background:#11151b}
+.mview{margin-top:auto;flex:none;border:1px solid #3d2e14;border-radius:8px;padding:8px 10px;background:#17130c}
+.mview .mhd{font:900 9px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.16em;color:var(--seg);margin-bottom:5px}
+.mview p{margin:0 0 4px;font-size:10.5px;line-height:1.38;color:#cfd3d8}
+.mview p:last-child{margin-bottom:0}
+.mview b{color:#fff}
+.mcard .mhd{font:900 9px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.16em;color:var(--seg)}
+.mcard h4{margin:6px 0 5px;font:800 13px/1.2 -apple-system,Helvetica,sans-serif;letter-spacing:.06em;color:#fff}
+.mcard p{margin:0;font-size:11.5px;line-height:1.45;color:#cfd3d8}
+.mcard .mtip{margin-top:7px;color:var(--seg)}
+.mcard .mtip:empty{display:none}
+.setup{margin-top:14px;border-top:1px solid #2c3139;padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.suhd{display:flex;justify-content:space-between;align-items:center;font:900 11px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.16em;color:var(--seg)}
+.suplat{flex:none;width:150px}
+.suintro{margin:0;font-size:11.5px;line-height:1.45;color:#cfd3d8}
+.suintro b{color:#fff}
+.surow{display:flex;gap:12px;align-items:center;border:1px solid #2c3139;border-radius:10px;padding:10px;background:#11151b}
+.sutxt{flex:1;min-width:0}
+.sutxt .sun{font:900 9px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.14em;color:var(--seg)}
+.sutxt h4{margin:5px 0 4px;font:800 13px/1.2 -apple-system,Helvetica,sans-serif;letter-spacing:.04em;color:#fff}
+.sutxt p{margin:0 0 5px;font-size:11px;line-height:1.4;color:#cfd3d8}
+.sutxt .path{font:700 10px/1.35 -apple-system,Helvetica,sans-serif;color:#fff;background:#1d232c;border-radius:5px;padding:4px 6px;margin-bottom:5px}
+.sutxt .comp{font-size:9.5px;color:var(--dim);margin:0}
+.sutxt .sutip{font-size:10px;line-height:1.35;color:var(--seg);margin:6px 0 6px}
+/* phone mock */
+.phone{flex:none;width:118px;height:236px;border-radius:20px;background:#05070a;border:3px solid #3a414c;box-shadow:inset 0 0 0 1px #000,0 6px 16px #000a;position:relative;overflow:hidden}
+.phone .notch{position:absolute;top:5px;left:50%;width:34px;height:9px;margin-left:-17px;border-radius:6px;background:#000;z-index:3}
+.phone.and .notch{width:7px;height:7px;margin-left:-3.5px;border-radius:50%}
+.pscr{position:absolute;inset:0;padding:20px 7px 8px;font-family:-apple-system,Helvetica,sans-serif;color:#fff;background:#000}
+.pscr .ptitle{font:700 10.5px/1.1 -apple-system,Helvetica,sans-serif;margin:2px 2px 7px}
+.pscr .pback{font-size:7.5px;color:#0a84ff;margin:0 2px 3px}
+.phone.and .pscr{background:#101318}.phone.and .pscr .pback{color:#8ab4f8}
+.plist{border-radius:7px;background:#1c1c1e;overflow:visible}
+.phone.and .plist{background:transparent}
+.prow{position:relative;display:flex;align-items:center;justify-content:space-between;min-height:21px;padding:0 6px;font-size:7.5px;color:#e5e5ea;border-bottom:.5px solid #333}
+.prow:last-child{border-bottom:0}
+.prow .pchev{color:#666;font-size:8px}
+.prow.dim{color:#8e8e93}
+.tg{position:relative;width:19px;height:11px;border-radius:6px;background:#34c759;flex:none}
+.tg::after{content:"";position:absolute;top:1.5px;left:9.5px;width:8px;height:8px;border-radius:50%;background:#fff}
+.phone.and .tg{background:#8ab4f8;width:18px;height:10px}
+.phone.and .tg::after{top:1px;width:8px;height:8px;left:9px;background:#1a3c7a}
+.tg.anim{animation:tgOff 4.5s infinite}
+.tg.anim::after{animation:tgKnob 4.5s infinite}
+.phone.and .tg.anim{animation:tgOffA 4.5s infinite}
+.phone.and .tg.anim::after{animation:tgKnobA 4.5s infinite}
+@keyframes tgOff{0%,42%{background:#34c759}48%,100%{background:#39393d}}
+@keyframes tgKnob{0%,42%{left:9.5px}48%,100%{left:1.5px}}
+@keyframes tgOffA{0%,42%{background:#8ab4f8}48%,100%{background:#3c4043}}
+@keyframes tgKnobA{0%,42%{left:9px;background:#1a3c7a}48%,100%{left:1px;background:#9aa0a6}}
+.rad{width:9px;height:9px;border-radius:50%;border:1.5px solid #9aa0a6;box-sizing:border-box;flex:none;position:relative}
+.rad::after{content:"";position:absolute;inset:1.5px;border-radius:50%;background:#8ab4f8;opacity:0}
+.rad.on::after{opacity:1}.rad.on{border-color:#8ab4f8}
+.rad.anim-on::after{animation:radOn 4.5s infinite}.rad.anim-off::after{animation:radOff 4.5s infinite}
+@keyframes radOn{0%,42%{opacity:0}48%,100%{opacity:1}}
+@keyframes radOff{0%,42%{opacity:1}48%,100%{opacity:0}}
+.prow.hit{animation:rowHit 4.5s infinite}
+@keyframes rowHit{0%,36%{background:transparent}40%,50%{background:#ffffff1f}56%,100%{background:transparent}}
+.fing{position:absolute;right:2px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:#ffffffb3;box-shadow:0 0 0 2px #ffffff55,0 2px 6px #000;z-index:5;pointer-events:none;animation:fing 4.5s infinite}
+@keyframes fing{0%{opacity:0;transform:translate(30px,70px)}12%{opacity:1;transform:translate(30px,70px)}34%{opacity:1;transform:translate(0,0) scale(1)}42%{transform:translate(0,0) scale(.72)}50%{transform:translate(0,0) scale(1);opacity:1}70%,100%{opacity:0;transform:translate(0,0)}}
+/* brightness slider */
+.ccwrap{display:flex;justify-content:center;gap:10px;margin-top:14px}
+.ccbox{width:30px;height:118px;border-radius:12px;background:#2c2c2e;position:relative;overflow:visible}
+.ccfill{position:absolute;left:0;right:0;bottom:0;border-radius:0 0 12px 12px;background:#fff;height:100%;animation:bri 4.5s infinite}
+@keyframes bri{0%,40%{height:100%;border-radius:12px}55%,100%{height:80%;border-radius:0 0 12px 12px}}
+.ccsun{position:absolute;left:50%;bottom:8px;margin-left:-5px;font-size:10px;color:#8e8e93;z-index:2}
+.ccbox .fing{right:auto;left:50%;top:6px;margin-left:-7px;animation:fingB 4.5s infinite}
+@keyframes fingB{0%{opacity:0;transform:translate(26px,60px)}12%{opacity:1;transform:translate(26px,60px)}30%{opacity:1;transform:translate(0,0)}40%{transform:translate(0,0) scale(.8)}55%{transform:translate(0,24px) scale(.8)}62%{transform:translate(0,24px) scale(1);opacity:1}75%,100%{opacity:0;transform:translate(0,24px)}}
+.cclab{font:800 13px/1 -apple-system,Helvetica,sans-serif;color:#fff;position:relative;width:38px;height:16px;align-self:center}
+.cclab span{position:absolute;left:0;top:0}
+.cclab .a{animation:labA 4.5s infinite}.cclab .b{animation:labB 4.5s infinite;color:#ffb020}
+@keyframes labA{0%,46%{opacity:1}50%,100%{opacity:0}}
+@keyframes labB{0%,46%{opacity:0}50%,100%{opacity:1}}
+.andbar{margin:14px 3px 0;height:24px;border-radius:12px;background:#2a2f37;position:relative;overflow:visible}
+.andbar .ccfill{top:0;bottom:0;left:0;right:auto;height:auto;width:100%;border-radius:12px;background:#8ab4f8;animation:briA 4.5s infinite}
+@keyframes briA{0%,40%{width:100%}55%,100%{width:80%}}
+.andbar .fing{right:-2px;animation:fingA 4.5s infinite}
+@keyframes fingA{0%{opacity:0;transform:translate(10px,60px)}12%{opacity:1;transform:translate(10px,60px)}30%{opacity:1;transform:translate(0,0)}40%{transform:translate(0,0) scale(.8)}55%{transform:translate(-20px,0) scale(.8)}62%{transform:translate(-20px,0) scale(1);opacity:1}75%,100%{opacity:0;transform:translate(-20px,0)}}
+/* lamp scene */
+.suroom{border:1px solid #2c3139;border-radius:10px;padding:8px;background:#0b0d10}
+.suroom svg{display:block;width:100%;height:auto;border-radius:6px}
+.r-room{animation:room 8s infinite}
+@keyframes room{0%,34%{fill:#2b2a26}44%,100%{fill:#05070a}}
+.r-glow{animation:glow 8s infinite}
+@keyframes glow{0%,34%{opacity:1}40%,100%{opacity:0}}
+.r-floor{stroke:#3a3f46;stroke-width:1.5}
+.r-ink{stroke:#d6dbe1;stroke-width:3;stroke-linecap:round;fill:none}
+.p-ink{stroke:#e6e9ed;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.p-head{fill:#e6e9ed}
+.p-phone{fill:#1b1f25;stroke:#e6e9ed;stroke-width:2.5}
+.r-shade{fill:#d6dbe1;animation:shade 8s infinite}
+@keyframes shade{0%,34%{fill:#ffe1a0}40%,100%{fill:#5d6672}}
+.r-switch{fill:#ffb020}
+.r-head{fill:#0b0d10;stroke:#d6dbe1;stroke-width:3}
+.r-facelit{stroke:#8fc4ff;stroke-width:6;fill:none;stroke-linecap:round;opacity:0;animation:face 8s infinite}
+@keyframes face{0%,46%{opacity:0}56%,92%{opacity:1}100%{opacity:0}}
+.r-beam{fill:url(#beamG);opacity:0;animation:beam 8s infinite}
+@keyframes beam{0%,44%{opacity:0}54%,92%{opacity:.75}100%{opacity:0}}
+.r-mon{stroke:#3a414c;stroke-width:3;stroke-linecap:round;animation:mon 8s infinite}
+@keyframes mon{0%,44%{stroke:#5d6672}52%,92%{stroke:#eaf4ff}100%{stroke:#5d6672}}
+.r-pct{font:900 13px -apple-system,Helvetica,sans-serif;fill:#ffb020;opacity:0;animation:pct 8s infinite}
+@keyframes pct{0%,56%{opacity:0}62%,92%{opacity:1}100%{opacity:0}}
+.r-arm{transform-box:view-box;transform-origin:177px 72px;animation:arm 8s infinite}
+@keyframes arm{0%,8%{transform:rotate(-42deg)}22%,36%{transform:rotate(61deg)}48%,100%{transform:rotate(-42deg)}}
+.sucap{margin:8px 2px 2px;font-size:11px;line-height:1.45;color:#cfd3d8}
+.sucap b{color:#fff}
+.cred{font-size:10px;color:var(--dim);text-align:center}
+.stab{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+.stab th{font-size:10px;color:var(--dim);letter-spacing:.1em;text-align:right;padding:6px 4px;border-bottom:1px solid #2c3139}
+.stab th:first-child,.stab td:first-child{text-align:left}
+.stab td{padding:9px 4px;text-align:right;border-bottom:1px solid #1d2128}
+.stab td:first-child{font-weight:800;letter-spacing:.12em}
+.steps{color:#cfd3d8;font-size:11px;margin:0;padding-left:18px}
+.steps li{margin:2px 0}
+.res .head2{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.pct{font:900 34px/1 -apple-system,Helvetica,sans-serif}
+.stars{font-size:22px;letter-spacing:2px;color:#3a3f46}
+.stars .on{color:var(--amber);text-shadow:0 0 8px #ffb02088}
+.res canvas,#scopeZoom canvas{width:100%;display:block;border-radius:4px;background:#000}
+#scopeZoom{background:#0b0d10;z-index:12}
+.ztxt{font-size:11px;line-height:1.45;color:#cfd3d8;margin:-2px 0 6px}
+.ztxt b{color:#fff}
+#scopeZoom canvas#zVector{width:78%;margin:0 auto}
+.scopewrap{position:relative;cursor:zoom-in}
+.zoomi{position:absolute;right:6px;bottom:6px;width:26px;height:26px;border-radius:6px;background:#000c;border:1px solid #5d6672;color:#fff;font-size:16px;line-height:24px;text-align:center}
+.cap{font-size:9px;font-weight:800;letter-spacing:.12em;color:var(--dim);margin:6px 0 3px}
+.tips{margin:4px 0 0;padding-left:16px;color:#d9dde2;font-size:12px}
+.tips li{margin:3px 0}
+/* help scopes: covers the menu-knob, PED and ND rows for 10 s */
+#scopebox{position:absolute;left:6px;right:6px;z-index:8;background:#05080cf2;border:1px solid #2c5aa0;border-radius:7px;padding:5px}
+#scopebox canvas{width:100%;display:block}
+#scopebox .t{font:800 8px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.1em;color:#9fd8ff;margin-bottom:3px;display:flex;justify-content:space-between}
+/* info card */
+#info{position:absolute;left:8px;right:8px;bottom:8px;z-index:20;background:#10161f;border:1px solid var(--accent);border-radius:9px;padding:10px 12px;box-shadow:0 10px 30px #000c}
+#info h4{margin:0 0 5px;letter-spacing:.1em;color:var(--accent);font-size:12px}
+#info p{margin:0 0 5px;color:#d9dde2;font-size:12px}
+#info .src{font-size:10px;color:var(--dim)}
+.infomode .knob,.infomode .key,.infomode .lever{cursor:help}
+/* study phase: the controller is a wire outline (Omar's drawing) — nothing readable */
+#rcp.study{background:#0b0d10;border-color:var(--line);--screw:transparent 0 2.4px,var(--line) 2.9px 4px,transparent 4.5px}
+/* outline must sit exactly where the real panel is: keep every border WIDTH, only recolour it; borderless parts get an inset line */
+#rcp.study .sec,#rcp.study .ear,#rcp.study .bezel,#rcp.study .key,#rcp.study .knob,#rcp.study .seg,#rcp.study .pill,#rcp.study .lever,#rcp.study .lever .slot,#rcp.study .lever .handle,#rcp.study .lever .handle::after{background-color:transparent!important;box-shadow:none!important;border-color:var(--line)!important;color:transparent!important;text-shadow:none!important;opacity:1!important;animation:none!important;filter:none!important;transform:none!important}
+#rcp.study .knob,#rcp.study .lever .slot{box-shadow:inset 0 0 0 1.5px var(--line)!important}
+#rcp.study .knob.R,#rcp.study .knob.G,#rcp.study .knob.B{box-shadow:0 0 0 3.5px #0b0d10,0 0 0 5px var(--line)!important} /* trace the lit ring's outer edge */
+#rcp.study .lever .handle{box-shadow:0 0 0 3.5px #0b0d10,0 0 0 5px var(--line)!important}
+#rcp.study .key,#rcp.study .knob,#rcp.study .seg,#rcp.study .pill,#rcp.study .lever,#rcp.study .lever .slot,#rcp.study .lever .handle,#rcp.study .lever .handle::after,#rcp.study .bezel{background-image:none!important}
+#rcp.study .ear{background-image:radial-gradient(circle at 15px 50%,var(--screw)),radial-gradient(circle at calc(100% - 15px) 50%,var(--screw)),radial-gradient(circle at 50% 50%,transparent 0 7px,var(--line) 7.5px 9px,transparent 9.5px)!important}
+#rcp.study .sec:not(.screws){background-image:none!important}
+#rcp.study .ptr,#rcp.study .lbl,#rcp.study .cap2,#rcp.study .rowlbl,#rcp.study .kv,#rcp.study .logo,#rcp.study .model,#rcp.study .statrow,#rcp.study .wbl,#rcp.study .ends,#rcp.study .midlbl,#rcp.study .vsep{visibility:hidden}
+#rcp.study .grouplbl{color:transparent;border-top-color:var(--line)}
+#rcp.study .sec::after{display:none}
+.srcrow{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--dim)}
+.seg2{display:flex;flex:1;border:1px solid #3d434b;border-radius:7px;overflow:hidden}
+.seg2 button{all:unset;flex:1;text-align:center;cursor:pointer;padding:8px 4px;font:800 10px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.1em;color:#cfd3d8}
+.seg2 button.on{background:var(--seg);color:#1a1005}
+.seg2 button b{font-weight:900}
+#startScr .minenote{font-size:10px;line-height:1.4;color:var(--dim);margin-top:-4px}
+#startScr .minenote:empty{display:none}
+.pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;align-content:start}
+#startScr{height:100%;min-height:0}
+.pgrid{flex:1;min-height:0;overflow-y:auto;padding:2px 2px 6px;margin:0 -2px;-webkit-overflow-scrolling:touch}
+.pgridhd{font:800 9px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.14em;color:var(--dim);display:flex;justify-content:space-between}
+.pslot{position:relative;height:0;padding-bottom:56.25%;border-radius:4px;overflow:hidden;background:#151a21;box-sizing:border-box}
+.pslot .pin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.pslot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.pslot .pn{z-index:1;position:absolute;left:3px;top:2px;font:800 8px/1 -apple-system,Helvetica,sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000}
+.pslot.blank{background:transparent;border:1.5px dashed #3d434b;cursor:pointer;color:#4d5560;font:300 18px/1 -apple-system,Helvetica,sans-serif}
+.pslot.blank .pn{color:#6b7380;text-shadow:none}
+.pslot.blank:hover{border-color:var(--seg);color:var(--seg)}
+.pslot button{all:unset;cursor:pointer;position:absolute;top:2px;right:2px;width:16px;height:16px;border-radius:50%;background:#000c;color:#fff;font:900 9px/16px -apple-system,Helvetica,sans-serif;text-align:center}
+.pslot.busy{background:#0d1117;border:1.5px solid var(--seg)}
+.pslot.busy .pt{font:900 7px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.12em;color:var(--seg);animation:busyBlink .8s ease-in-out infinite}
+.pslot.busy .pbar{width:78%;height:4px;border-radius:2px;background:#2c3139;overflow:hidden}
+.pslot.busy .pbar i{display:block;height:100%;width:0;background:var(--seg);transition:width .15s linear}
+.pslot.busy .ps{font:700 6.5px/1 -apple-system,Helvetica,sans-serif;color:#8b93a0;letter-spacing:.06em}
+.pslot .warn{position:absolute;left:0;right:0;bottom:0;background:#b8500ae6;color:#fff;font:800 6.5px/1.3 -apple-system,Helvetica,sans-serif;letter-spacing:.05em;text-align:center;padding:1px 0}
+@keyframes busyBlink{50%{opacity:.45}}
+.mth{position:relative;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:#000}
+.mth img{width:100%;height:100%;object-fit:cover;display:block}
+.mth button{all:unset;cursor:pointer;position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#000c;color:#fff;font:900 11px/20px -apple-system,Helvetica,sans-serif;text-align:center}
+.homebtn{all:unset;position:absolute;left:30px;top:2px;height:14px;padding:0 7px;border-radius:4px;background:#1b1f25;color:#d5d9de;font:800 8px/14px -apple-system,Helvetica,sans-serif;letter-spacing:.12em;cursor:pointer;box-shadow:inset 0 0 0 1px #4a525e}
+#rcp.study .homebtn{color:transparent;box-shadow:inset 0 0 0 1px var(--line);background:transparent}
+.trainbtn{all:unset;cursor:pointer;font:800 10px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.08em;color:#d5d9de;background:#2c3139;padding:5px 8px;border-radius:5px}
+#coach{position:absolute;left:6px;right:6px;top:4px;z-index:11;background:#0b0d10f5;border:2px solid var(--seg);border-radius:9px;padding:7px 9px 8px;min-height:84px;box-sizing:border-box;box-shadow:0 6px 18px #000c}
+#coach.hide{display:none}
+#coach .ch{white-space:nowrap;display:flex;justify-content:space-between;align-items:center;font:900 10px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.14em;color:var(--seg)}
+#coachHome,#coachSkip{all:unset;cursor:pointer;font:800 9px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.1em;color:#8b93a0;padding:3px 0 3px 8px}
+#coachTx{margin-top:5px;font-size:12px;line-height:1.35;color:#eef0f3}
+#coachTx b{color:#fff}
+#coachLive{margin-top:5px;font:900 12px/1.1 -apple-system,Helvetica,sans-serif;letter-spacing:.1em;color:var(--seg);min-height:13px}
+#coachLive.ok{color:#5be37a}
+.cnav{display:flex;align-items:center;gap:6px;margin-top:5px}
+.cnav #coachLive{flex:1;margin:0}
+.cnav button{all:unset;cursor:pointer;font:900 10px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.1em;padding:6px 9px;border-radius:6px;background:#2c3139;color:#d5d9de}
+.cnav #coachNext{background:var(--seg);color:#1a1005}
+.cnav button.off{visibility:hidden}
+#spot{position:absolute;left:0;top:0;width:100%;height:100%;z-index:10;pointer-events:none}
+#spot.hide{display:none}
+#spotP{fill:#000;fill-opacity:.74}
+.coachT{outline:3px solid var(--seg)!important;outline-offset:3px;border-radius:8px;animation:coachP 1s ease-in-out infinite}
+@keyframes coachP{50%{outline-color:#ff9a1f33}}
+.knob.zeroed{outline:2px solid #fff;outline-offset:3px;border-radius:50%}
+/* Omar 2026-11-06: study = picture big across the panel, wire outline blurred behind it;
+   hold = everything gone (black); then the controller slides down from the top like a rack drawer */
+#stage{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+#stage.hide{display:none}
+.stagepic{position:relative;width:100%}
+#bigView{display:block;width:100%;aspect-ratio:16/9;background:#000;box-shadow:0 0 0 1px #000,0 10px 40px #000}
+#bigCount{top:8px;left:8px}
+.stagemsg{color:#8b9097;font:800 11px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.2em}
+/* Omar 2026-11-06: GET READY races in from the left ONCE and stops dead in the centre,
+   then the RCP drawer comes down over it */
+.stagemsg.ready{color:#fff;font:400 58px/1 Impact,Haettenschweiler,"Arial Narrow Bold","Helvetica Neue",sans-serif;font-weight:900;letter-spacing:.02em;white-space:nowrap;
+  text-shadow:none;animation:grRace .75s cubic-bezier(.2,.8,.3,1) both}
+@keyframes grRace{0%{transform:translateX(-460px) skewX(-18deg)}78%{transform:translateX(12px) skewX(-8deg)}90%{transform:translateX(-4px) skewX(4deg)}100%{transform:translateX(0) skewX(0)}}
+#stage.msgonly .stagepic{display:none}
+#rcp.focus > .sec,#rcp.focus > .ear{filter:blur(3px)!important;opacity:.55!important}
+#rcp.gone{background:#000!important;border-color:#000!important}
+#rcp.gone > .sec,#rcp.gone > .ear{visibility:hidden}
+#rcp.gone .stagepic{display:none}
+#rcp.dark{background:#000!important;border-color:#000!important}
+/* the drawer: every section slides down together over GET READY (the text stays put underneath) */
+#rcp.drawer > .sec,#rcp.drawer > .ear{position:relative;z-index:10;animation:drawerIn var(--dz,900ms) cubic-bezier(.25,.9,.3,1.04) both}
+@keyframes drawerIn{from{transform:translateY(-880px)}to{transform:translateY(0)}}
+</style>
+</head>
+<body>
+<div id="rcp">
+  <div class="ear" style="position:relative"><button id="homeBtn" class="homebtn" aria-label="Home">⌂ HOME</button></div>
+
+  <!-- 1. header -->
+  <div class="sec head"><span class="logo">AV EDUCATE</span><span class="model">AVE-RCP2026</span></div>
+
+  <!-- 2. F1–F6 + status line -->
+  <div class="sec screws fsec" id="fBlk">
+    <div class="frow">
+      <div class="fcol"><button class="key fk" id="modeBtn" data-info="diff">F1</button><div class="cap2">MODE</div></div>
+      <div class="fcol"><button class="key fk" id="helpBtn" data-info="help">F2</button><div class="cap2">SCOPE <span id="helpN">🔒</span></div></div>
+      <div class="fcol"><button class="key fk" id="infoBtn">F3</button><div class="cap2">INFO</div></div>
+      <div class="fcol"><button class="key fk" id="undoBtn" data-info="undo">F4</button><div class="cap2">UNDO</div></div>
+      <div class="fcol"><button class="key fk" id="menuBtn" data-info="menu">F5</button><div class="cap2">MENU</div></div>
+      <div class="fcol"><button class="key fk" id="exitBtn" data-info="exit">F6</button><div class="cap2">EXIT</div></div>
+    </div>
+    <div class="statrow"><span><b id="modeName">EASY</b> · ROUND <b id="roundNo">0</b> · AVG <b id="avg">–</b> · HINTS <b id="hintN">0/3</b></span><span class="led"><i></i>STATUS</span></div>
+  </div>
+
+  <!-- 3. LCD position = the picture -->
+  <div class="sec screws scrsec">
+    <div class="bezel"><div class="screen" id="screen">
+      <canvas id="view" width="960" height="540"></canvas>
+      <div class="glass" id="glass"></div>
+      <div class="count hide" id="count"></div>
+      <div class="hintflag hide" id="hintFlag"></div>
+      <div id="menustrip" class="hide"><div class="ttl" id="menuTtl">PAINT</div></div>
+      <div class="ovl hide" id="msg"><div class="sub" id="msgSub"></div></div>
+    </div></div>
+  </div>
+
+  <!-- 4. menu knobs (HARD: 1–4 change the item above them, 5 = page) + white balance -->
+  <div class="sec screws" id="menuBlk">
+    <div class="krow5" id="krow5">
+      <div class="knob big" data-k="menu0"><div class="ptr"></div></div>
+      <div class="knob big" data-k="menu1"><div class="ptr"></div></div>
+      <div class="knob big" data-k="menu2"><div class="ptr"></div></div>
+      <div class="knob big" data-k="menu3"><div class="ptr"></div></div>
+      <div class="knob big" data-k="menu4"><div class="ptr"></div></div>
+    </div>
+    <div class="wbrow"><button class="key hint" data-hint="abb">ABB</button><span class="wbl">WHITE BAL</span><button class="key hint g" data-hint="awb">AWB</button><button class="key hint" data-hint="awc">AWC</button></div>
+  </div>
+
+  <!-- 5. R/G/B PED row (hint keys) -->
+  <div class="sec" id="pedBlk">
+    <div class="rowlbl">R / G / B PED</div>
+    <div class="pedrow">
+      <button class="key hint" data-hint="auto">AUTO</button>
+      <button class="key hint" data-hint="r">R</button>
+      <button class="key hint" data-hint="g">G</button>
+      <button class="key hint" data-hint="b">B</button>
+      <button class="key hint" data-hint="mped">M.PED</button>
+      <button class="key hint" data-hint="nd">ND</button>
+      <button class="key hint r" data-hint="cc">CC</button>
+    </div>
+  </div>
+
+  <!-- 6. ND / CC / M.GAIN -->
+  <div class="sec" id="filtBlk">
+    <div class="ndrow">
+      <div class="col" data-sect="nd" style="align-items:flex-start;padding-left:4px">
+        <span class="pill std" id="ndInd" style="margin-left:34px">ND</span>
+        <div class="row" style="gap:6px"><div class="updn"><button class="key" id="ndUp" data-info="nd">▲</button><button class="key" id="ndDn" data-info="nd">▼</button></div><div class="seg" id="ndSeg" style="min-width:56px">1</div></div>
+      </div>
+      <div class="row" style="align-self:stretch;gap:14px"><div class="vsep"></div>
+        <div class="col" id="ccCol" data-info="cc" data-sect="cc"><span class="pill">CC</span><div class="seg" style="min-width:56px">B</div></div>
+      <div class="vsep"></div></div>
+      <div class="col" data-sect="gain" style="align-items:flex-end;padding-right:4px">
+        <span class="pill std" id="gainInd" style="margin-right:34px">M.GAIN</span>
+        <div class="row" style="gap:6px"><div class="seg" id="gainSeg" style="min-width:66px">0dB</div><div class="updn"><button class="key" id="gainUp" data-info="gain">▲</button><button class="key" id="gainDn" data-info="gain">▼</button></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. GAIN (whites) + BLACK (pedestal) -->
+  <div class="sec" id="paintBlk" style="padding-top:2px;padding-bottom:3px" data-lock="WHITES + BLACKS — MEDIUM &amp; HARD">
+    <div class="knobrow">
+      <div class="col"><div class="knob R" data-k="gR"><div class="ptr"></div></div><div class="kv" id="kv_gR"></div></div>
+      <div class="col"><div class="knob G" data-k="gG"><div class="ptr"></div></div><div class="kv" id="kv_gG"></div></div>
+      <div class="col"><div class="knob B" data-k="gB"><div class="ptr"></div></div><div class="kv" id="kv_gB"></div></div>
+    </div>
+    <div class="grouplbl">R — GAIN (WHITES) — B</div>
+    <div class="midlbl">WHITES + BLACKS — MEDIUM &amp; HARD</div>
+    <div class="knobrow">
+      <div class="col"><div class="knob R" data-k="pR"><div class="ptr"></div></div><div class="kv" id="kv_pR"></div></div>
+      <div class="col"><div class="knob G" data-k="pG"><div class="ptr"></div></div><div class="kv" id="kv_pG"></div></div>
+      <div class="col"><div class="knob B" data-k="pB"><div class="ptr"></div></div><div class="kv" id="kv_pB"></div></div>
+    </div>
+    <div class="grouplbl">R — BLACK (PEDESTAL) — B</div>
+  </div>
+
+  <!-- 8. IRIS / M.PED / TAKE -->
+  <div class="sec" id="irisBlk">
+    <div class="irisgrp">
+      <div class="col" style="gap:3px;justify-content:flex-start">
+        <span class="pill">IRIS</span>
+        <div class="seg" id="irisSeg" style="min-width:64px">5.6</div>
+        <button class="key" id="closeBtn" data-info="close" style="min-width:52px;margin-top:2px">&nbsp;</button>
+        <div class="lbl" style="margin:0">CLOSE</div>
+        <button class="key" id="autoBtn" data-info="auto" style="min-width:52px">&nbsp;</button>
+        <div class="sp"></div>
+        <span class="pill">M.PED</span>
+        <div class="seg" id="mpedSeg" style="min-width:64px;font-size:18px">0</div>
+      </div>
+      <div class="lever" id="lever" data-info="iris">
+        <div class="ends" style="top:5px">▲ OPEN</div>
+        <div class="slot"></div>
+        <div class="handle" id="handle"></div>
+        <div class="ends" style="bottom:5px">CLOSE ▼</div>
+      </div>
+      <div class="col" style="gap:4px">
+        <div class="col" id="mpedCol" style="margin-top:4px"><div class="knob" data-k="mped" id="mpedKnob" style="--kr:19px;width:44px;height:44px"><div class="ptr"></div></div><div class="lbl" style="margin-top:4px">M.PED<br>(LEVER RING)</div></div>
+        <div class="sp"></div>
+        <button class="key take" id="takeBtn">TAKE</button>
+        <div class="lbl">LOCK IN MATCH</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ear"></div>
+
+  <!-- overlays over the whole panel -->
+  <div id="scopebox" class="hide"><div class="t"><span>SCOPES · YOURS (colour) vs CORRECT (grey)</span><span id="scopeT"></span></div><canvas id="scopeC" width="640" height="260"></canvas></div>
+  <div id="coach" class="hide"><div class="ch"><span id="coachHd">TRAINING</span><span><button id="coachHome">⌂ HOME</button><button id="coachSkip">SKIP</button></span></div><div id="coachTx"></div><div class="cnav"><div id="coachLive"></div><button id="coachPrev">◀ PREV</button><button id="coachNext">NEXT ▶</button></div></div>
+  <svg id="spot" class="hide" aria-hidden="true"><path id="spotP" fill-rule="evenodd"/></svg>
+  <div id="stage" class="hide"><div class="stagepic"><canvas id="bigView" width="960" height="540"></canvas><div class="count num" id="bigCount"></div></div><div class="stagemsg" id="stageMsg"></div></div>
+  <div class="panelovl" id="title">
+    <!-- HOME -->
+    <div class="scr" id="homeScr">
+      <img class="rackBg" src="art/rack-b.jpg?v=14" alt="" aria-hidden="true">
+      <h1 class="big">CAMERA<br>SHADER</h1>
+      <div class="tag">Color-Matching Eye Trainer</div>
+      <div class="mon" id="mon"><img id="monA" alt=""><img id="monB" alt=""><div class="mline"></div><span class="mlab l">CORRECT</span><span class="mlab r">WRONG</span></div>
+      <div class="floor"></div>
+      <button class="bigbtn" id="playBtn">PLAY</button>
+      <div class="btnrow"><button class="greybtn" id="howBtn">HOW TO PLAY</button><button class="greybtn" id="statsBtn">STATS</button></div>
+      <div class="tot" id="homeTot"></div>
+    </div>
+    <!-- START -->
+    <div class="scr hide" id="startScr">
+      <div class="toprow"><button class="backbtn" data-back>◀ BACK</button><span>CHOOSE A MODE</span></div>
+      <div id="dcards" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div class="srcrow"><span>PICTURES</span><div class="seg2"><button data-src="game">GAME</button><button data-src="mine">MY PHOTOS <b id="mineN">0</b></button></div></div><input type="file" id="addIn" accept="image/*" multiple hidden>
+      <div class="tot" style="text-align:left">3 hints a round · the 4th fails it</div>
+      <div class="pgridhd" id="gridHd"></div>
+      <div class="minenote" id="mineNote">Tap a box to add. Photos stay on this device, nothing is uploaded. The photo as you shot it is the correct answer, so pick shots with real whites, blacks and colour.</div>
+      <div class="minenote" id="mineMsg" style="color:var(--seg)"></div>
+      <div class="pgrid" id="startGrid"></div>
+      <button class="bigbtn" id="startBtn">START</button>
+    </div>
+    <!-- HOW TO PLAY -->
+    <div class="scr hide" id="howScr">
+      <div class="toprow"><button class="backbtn" data-back>◀ BACK</button><span>HOW TO PLAY</span></div>
+      <ol class="hsteps">
+        <li><b>STUDY</b>The correct picture shows for 5 seconds. The panel is only an outline, so watch the picture.</li>
+        <li><b>GET READY</b>The game is creating your first mock drill. This is how you train.</li>
+        <li><b>FIX</b>The camera comes back wrong. Use the iris lever, ND, gain and (in MEDIUM and HARD) the paint knobs to match it from memory.</li>
+        <li><b>TAKE</b>Press TAKE to score your match: % and up to 3 stars.</li>
+      </ol>
+      <div class="hnote"><b>F3 INFO</b> then any control tells you what it does.</div>
+      <div class="manual">
+        <div class="mrackbox"><div class="mrack" id="mrack"></div></div>
+        <div class="mcol">
+          <div class="mcard"><div class="mhd">THE CONTROLLER</div><h4 id="mH">Tap any part</h4><p id="mP">Tap a knob, key, lever or display on the controller to see what it does, like a page in the manual.</p><p id="mT" class="mtip"></p></div>
+          <div class="mview"><div class="mhd">BEFORE YOU PLAY</div>
+            <p><b>Dark room.</b> No lamps or windows reflecting on the screen.</p>
+            <p><b>Brightness 60%–80%,</b> and leave it there.</p>
+            <p><b>Turn off</b> auto-brightness, Night Shift, True Tone or Night Light. They shift the color while you play. <b style="color:var(--seg)">How: scroll down ▼</b></p></div>
+        </div>
+      </div>
+      <!-- SET UP YOUR SCREEN (Omar 2026-11-07) -->
+      <div class="setup" id="setup">
+        <div class="suhd"><span>SET UP YOUR SCREEN</span><div class="seg2 suplat"><button data-plat="ios">IPHONE</button><button data-plat="android">ANDROID</button></div></div>
+        <p class="suintro">The correct picture and your fix are shown on the same screen, so its exact brightness matters less than <b>staying the same</b>. What can trick you is the screen changing between STUDY and FIX. These settings change it quietly, so turn them off before you play.</p>
+        <div id="suRows"></div>
+        <div class="suroom">
+          <svg viewBox="0 0 360 180" aria-label="A player switches off the lamp; the screen lights his face; brightness 60%–80%">
+            <defs>
+              <radialGradient id="lampG"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+              <linearGradient id="beamG" x1="1" x2="0"><stop offset="0" stop-color="#cfe6ff" stop-opacity=".85"/><stop offset="1" stop-color="#cfe6ff" stop-opacity="0"/></linearGradient>
+            </defs>
+            <rect class="r-room" x="0" y="0" width="360" height="180"/>
+            <circle class="r-glow" cx="125" cy="46" r="100" fill="url(#lampG)"/>
+            <line x1="0" y1="160" x2="360" y2="160" class="r-floor"/>
+            <!-- floor lamp (pictogram) -->
+            <line x1="125" y1="158" x2="125" y2="56" class="p-ink" style="stroke-width:7"/>
+            <line x1="109" y1="158" x2="141" y2="158" class="p-ink" style="stroke-width:8"/>
+            <polygon points="105,58 145,58 136,28 114,28" class="r-shade"/>
+            <circle cx="125" cy="100" r="4" class="r-switch"/>
+            <!-- chair -->
+            <line x1="148" y1="118" x2="198" y2="118" class="p-ink" style="stroke-width:8"/>
+            <line x1="152" y1="118" x2="152" y2="158" class="p-ink" style="stroke-width:7"/>
+            <line x1="194" y1="118" x2="194" y2="158" class="p-ink" style="stroke-width:7"/>
+            <line x1="148" y1="118" x2="144" y2="76" class="p-ink" style="stroke-width:8"/>
+            <!-- phone glow on the face -->
+            <polygon class="r-beam" points="226,50 226,78 194,62 194,34"/>
+            <!-- player: thick pictogram figure, seated, holding a phone -->
+            <line x1="172" y1="108" x2="214" y2="110" class="p-ink" style="stroke-width:14"/>
+            <line x1="214" y1="110" x2="216" y2="152" class="p-ink" style="stroke-width:13"/>
+            <line x1="216" y1="154" x2="230" y2="154" class="p-ink" style="stroke-width:10"/>
+            <line x1="172" y1="106" x2="180" y2="70" class="p-ink" style="stroke-width:20"/>
+            <circle cx="187" cy="44" r="15" class="p-head"/>
+            <path d="M196 33 A15 15 0 0 1 196 55" class="r-facelit"/>
+            <polyline points="183,72 206,96 224,70" class="p-ink" style="stroke-width:11"/>
+            <rect x="223" y="48" width="7" height="30" rx="2" class="p-phone"/>
+            <line x1="223.5" y1="51" x2="223.5" y2="75" class="r-mon"/>
+            <text x="238" y="44" class="r-pct">☀ 80%</text>
+            <g class="r-arm"><line x1="177" y1="72" x2="177" y2="130" class="p-ink" style="stroke-width:11"/></g>
+          </svg>
+          <p class="sucap"><b>Lights off. Brightness 60%–80%.</b> Play in a dim or dark room so no lamp or window reflects on the screen. Set brightness between 60% and 80% once, then leave it: 100% in a dark room is tiring and makes dark detail harder to judge.</p>
+        </div>
+      </div>
+      <div class="grow"></div>
+      <div class="cred">Pictures: free Unsplash-licensed photos. Further reading: Sony “The Basics of Camera Technology”. AV Educate.</div>
+    </div>
+    <!-- STATS -->
+    <div class="scr hide" id="statsScr">
+      <div class="toprow"><button class="backbtn" data-back>◀ BACK</button><span>STATS</span></div>
+      <div id="statsBody"></div>
+    </div>
+  </div>
+  <div class="panelovl hide" id="result"></div>
+  <div class="panelovl hide" id="scopeZoom">
+    <div class="toprow"><button class="backbtn" id="zoomBack">◀ BACK</button><span>SCOPES</span></div>
+    <div class="cap">RGB PARADE</div><canvas id="zParade" width="1200" height="760"></canvas>
+    <div class="ztxt">Red, green and blue side by side. <b>Top = 100% (whites), bottom = 0 (blacks).</b> Colour dots = your picture, white dots = the correct picture: where they line up, you matched. If one colour sits higher than the others in the whites, the picture leans that colour.</div>
+    <div class="cap">VECTORSCOPE</div><canvas id="zVector" width="900" height="900"></canvas>
+    <div class="ztxt">Colour only, no brightness. <b>Further from the centre = more colour</b>; the direction is the hue. Boxes = 75% colour bars; dashed line = skin tone. Green dots = your picture, white dots = the correct picture.</div>
+  </div>
+  <div id="info" class="hide"><h4 id="infoH"></h4><p id="infoP"></p><p id="infoTip"></p><div class="src">Tap the same control again, or F3 to close.</div></div>
+</div>
+<script src="pictures.js?v=612f75bb"></script>
+<script>
+'use strict';
+/* ================= pictures ================= */
+const PICS = window.CS_PICS || [];            // embedded by tools/make-pictures.py so file:// works
+// Omar 2026-11-06: 3 training pictures per level, used ONLY in the guided training, never in normal rounds
+const TRAIN_PICS={easy:['p0','p908','p85'],medium:['p244','p275','p292'],hard:['p304','p357','p428']};
+const TRAIN_IDS=Object.values(TRAIN_PICS).flat();
+const PIC_IDS = PICS.map(p=>p.id).filter(id=>!TRAIN_IDS.includes(id));
+
+/* ================= save slot ================= */
+const QS = new URLSearchParams(location.search);
+const QA = QS.has('qa');
+const KEY = QA ? 'camshader.qa.v1' : 'camshader.v1';
+function blankStats(){return {rounds:0,sum:0,best:0,streak:0,bestStreak:0}}
+let save = {v:1,diff:'easy',queue:{easy:[],medium:[],hard:[]},last:{},stats:{easy:blankStats(),medium:blankStats(),hard:blankStats()},rounds:0,fails:0,helps:0,helpEver:false};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null'); if(s&&s.v===1) save=Object.assign(save,s);}catch(e){}
+save.trained=Object.assign({easy:false,medium:false,hard:false},save.trained||{});
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}}
+
+/* ================= camera model ================= */
+// Parameters. Correct picture = DEFAULTS (with iris f/5.6, ND 1, 0 dB).
+const DEF = {iris:5, nd:1, gain:0, closed:false, mped:0, gR:0,gG:0,gB:0, pR:0,pG:0,pB:0,
+             mgam:0.45, bgam:0, kneeP:100, kneeS:0, chroma:0, temp:5600, clip:109};
+let P = Object.assign({},DEF);
+let BASE = Object.assign({},DEF); // the hidden correct settings for this round
+const ND_STOPS = [0,0,-2,-4,-6]; // index 1..4 : CLEAR, 1/4, 1/16, 1/64
+const ND_NAME = ['','CLEAR','1/4','1/16','1/64'];
+const fnum = n => Math.pow(Math.SQRT2,n);
+// Omar 2026-11-06: the iris moves in f-stops, 1/3 stop at a time, read out on the standard lens scale
+const F_SCALE=['1.4','1.6','1.8','2','2.2','2.5','2.8','3.2','3.5','4','4.5','5','5.6','6.3','7.1','8','9','10','11','13','14','16','18','20','22']; // n = 1 .. 9 in thirds
+const snapI=n=>Math.max(5/3,Math.min(9,Math.round(n*3)/3));
+function fmtF(n){const i=Math.round((n-1)*3); return F_SCALE[Math.max(0,Math.min(F_SCALE.length-1,i))];}
+
+const DEC = new Float32Array(256);
+for(let i=0;i<256;i++) DEC[i]=Math.pow(i/255,1/0.45);
+
+function exposureMult(p){
+  if(p.closed) return 0;
+  const stops = (BASE.iris - p.iris) + (ND_STOPS[p.nd]-ND_STOPS[BASE.nd]) + (p.gain-BASE.gain)/6.02;
+  return Math.pow(2,stops);
+}
+function buildLUTs(p){
+  const E = exposureMult(p);
+  // every paint value works RELATIVE to this round's hidden correct setting (BASE)
+  const tR = Math.pow(p.temp/BASE.temp,0.55), tB = Math.pow(BASE.temp/p.temp,0.55);
+  const gains=[Math.pow(2,(p.gR-BASE.gR)/200*0.6)*tR, Math.pow(2,(p.gG-BASE.gG)/200*0.6), Math.pow(2,(p.gB-BASE.gB)/200*0.6)*tB];
+  const peds=[p.pR-BASE.pR,p.pG-BASE.pG,p.pB-BASE.pB];
+  const kp=p.kneeP/100, ks=1-p.kneeS/99*0.8, clip=p.clip/100, g=0.45+(p.mgam-BASE.mgam), bg=(p.bgam-BASE.bgam)/99*0.09;
+  const L=[new Float32Array(256),new Float32Array(256),new Float32Array(256)];
+  for(let c=0;c<3;c++){
+    const m=E*gains[c], off=(p.mped-BASE.mped)*0.0015+peds[c]*0.001;
+    for(let i=0;i<256;i++){
+      const lin=DEC[i]*m;
+      let v = lin>0 ? Math.pow(lin,g) : 0;
+      if(v<0.4) v += bg*Math.sin(Math.PI*v/0.4);
+      if(v>kp) v = kp+(v-kp)*ks;
+      if(v>clip) v=clip;
+      v += off;
+      L[c][i]=v;
+    }
+  }
+  return L;
+}
+// apply LUTs + chroma; noise optional
+let NOISE=null;
+function makeNoise(){NOISE=new Float32Array(1<<16);for(let i=0;i<NOISE.length;i++){NOISE[i]=(Math.random()+Math.random()+Math.random()-1.5)*0.9;}}
+makeNoise();
+function process(src,dst,p,withNoise){
+  const L=buildLUTs(p), LR=L[0],LG=L[1],LB=L[2];
+  const s=1+(p.chroma-BASE.chroma)/100, d=src, o=dst, n=d.length;
+  const namp = withNoise ? 0.006*Math.pow(2,Math.max(0,p.gain)/6.02) - 0.006 + (p.gain>0?0.004:0) : 0;
+  let k=(Math.random()*65536)|0;
+  for(let i=0;i<n;i+=4){
+    let r=LR[d[i]], g=LG[d[i+1]], b=LB[d[i+2]];
+    if(s!==1){const Y=0.2126*r+0.7152*g+0.0722*b; r=Y+(r-Y)*s; g=Y+(g-Y)*s; b=Y+(b-Y)*s;}
+    if(namp>0){const z=NOISE[k++&65535]*namp; r+=z; g+=z; b+=z;}
+    o[i]=r*255; o[i+1]=g*255; o[i+2]=b*255; o[i+3]=255; // Uint8ClampedArray clamps
+  }
+}
+
+/* ================= Lab scoring ================= */
+const LIN8=new Float32Array(256);for(let i=0;i<256;i++){const c=i/255;LIN8[i]=c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4);}
+function labOf(d){
+  const n=d.length/4, out=new Float32Array(n*3);
+  const f=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;
+  for(let i=0,j=0;i<d.length;i+=4,j+=3){
+    const r=LIN8[d[i]],g=LIN8[d[i+1]],b=LIN8[d[i+2]];
+    const X=(0.4124*r+0.3576*g+0.1805*b)/0.95047, Y=0.2126*r+0.7152*g+0.0722*b, Z=(0.0193*r+0.1192*g+0.9505*b)/1.08883;
+    const fx=f(X),fy=f(Y),fz=f(Z);
+    out[j]=116*fy-16; out[j+1]=500*(fx-fy); out[j+2]=200*(fy-fz);
+  }
+  return out;
+}
+// colour casts count more than brightness: this game trains colour
+function meanDE(a,b){let s=0;for(let i=0;i<a.length;i+=3){const dl=(a[i]-b[i])*0.5,da=(a[i+1]-b[i+1])*1.6,db=(a[i+2]-b[i+2])*1.6;s+=Math.sqrt(dl*dl+da*da+db*db);}return s/(a.length/3)}
+const scoreFromDE = de => Math.max(0,Math.min(100,Math.round(100-3.5*de)));
+const starsFor = s => s>=90?3:s>=80?2:s>=70?1:0;
+
+/* ================= image buffers ================= */
+const view=document.getElementById('view'), vctx=view.getContext('2d',{willReadFrequently:true});
+const W=960,H=540, SW=160,SH=90;
+let srcFull=null, srcSmall=null, tgtLab=null, outImg=vctx.createImageData(W,H), smallOut=new ImageData(SW,SH);
+let curPic=null;
+function loadPic(id){
+  const rec=PICS.find(p=>p.id===id)||MINE.find(p=>p.id===id)||PICS[0]; const url=rec.src;
+  return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{
+    const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});
+    // cover-fit
+    const r=Math.max(W/im.width,H/im.height),w=im.width*r,h=im.height*r;x.drawImage(im,(W-w)/2,(H-h)/2,w,h);
+    srcFull=x.getImageData(0,0,W,H);
+    const c2=document.createElement('canvas');c2.width=SW;c2.height=SH;const x2=c2.getContext('2d',{willReadFrequently:true});
+    x2.imageSmoothingQuality='high';x2.drawImage(c,0,0,SW,SH);srcSmall=x2.getImageData(0,0,SW,SH);
+    tgtLab=labOf(srcSmall.data);curPic=rec.id;res();
+  };im.onerror=rej;im.src=url;});
+}
+function scoreOf(p){process(srcSmall.data,smallOut.data,p,false);return scoreFromDE(meanDE(labOf(smallOut.data),tgtLab));}
+let dirty=false, bigctx=null;
+function draw(){dirty=false;
+  if(!srcFull) return;
+  if(state==='look'){vctx.fillStyle='#000';vctx.fillRect(0,0,W,H);(bigctx||(bigctx=document.getElementById('bigView').getContext('2d'))).putImageData(srcFull,0,0);return;}
+  if(state==='hold'){vctx.fillStyle='#000';vctx.fillRect(0,0,W,H);return;}
+  process(srcFull.data,outImg.data,shownP(),true);vctx.putImageData(outImg,0,0);
+  if(!scopeBox.classList.contains('hide')) drawScopes(scopeC,true);
+}
+function req(){if(!dirty){dirty=true;requestAnimationFrame(draw);}}
+
+/* ================= scramble ================= */
+const rnd=(a,b)=>a+Math.random()*(b-a), sgn=()=>Math.random()<.5?-1:1, pick=a=>a[(Math.random()*a.length)|0];
+function makeBase(){ // random hidden 'correct' settings, inside the real control ranges
+  const b=Object.assign({},DEF);
+  b.nd=pick([1,1,2,3]); b.gain=pick([0,0,3,6]); b.iris=snapI(rnd(3.5,7.5));
+  b.gR=Math.round(rnd(-70,70)); b.gG=Math.round(rnd(-30,30)); b.gB=Math.round(rnd(-70,70));
+  b.pR=Math.round(rnd(-25,25)); b.pG=Math.round(rnd(-10,10)); b.pB=Math.round(rnd(-25,25)); b.mped=Math.round(rnd(-20,20));
+  b.mgam=+rnd(0.41,0.49).toFixed(2); b.bgam=Math.round(rnd(-20,20)); b.chroma=Math.round(rnd(-15,15));
+  b.temp=pick([3200,4300,5600,5600,6500]);
+  return b;
+}
+const clampK=(k,v)=>{const m=KNOBS[k]||MENU.flatMap(p=>p.items).find(x=>x&&x.k===k);return Math.max(m.min,Math.min(m.max,v));};
+function scramble(diff){
+  for(let tries=0;tries<60;tries++){
+    const p=Object.assign({},BASE);
+    const err = diff==='easy'? sgn()*rnd(1.0,2.4) : sgn()*rnd(0.4,1.6);
+    p.nd = pick([1,1,2,2,3]); p.gain = pick([-3,0,0,3,6,9,12]);
+    let n = BASE.iris + (ND_STOPS[p.nd]-ND_STOPS[BASE.nd]) + (p.gain-BASE.gain)/6.02 - err;
+    if(n<1.5||n>9){p.nd=BASE.nd;p.gain=BASE.gain;n=BASE.iris-err;}
+    if(n<1.5||n>9) continue;
+    p.iris=snapI(n);
+    if(diff!=='easy'){
+      p.gR=clampK('gR',BASE.gR+Math.round(sgn()*rnd(40,130))); p.gB=clampK('gB',BASE.gB+Math.round(sgn()*rnd(40,130))); p.gG=clampK('gG',BASE.gG+Math.round(rnd(-30,30)));
+      p.pR=clampK('pR',BASE.pR+Math.round(sgn()*rnd(12,40))); p.pB=clampK('pB',BASE.pB+Math.round(sgn()*rnd(12,40))); p.pG=clampK('pG',BASE.pG+Math.round(rnd(-10,10)));
+      p.mped=clampK('mped',BASE.mped+Math.round(rnd(-25,25)));
+    }
+    if(diff==='hard'){
+      p.mgam=+clampK('mgam',BASE.mgam+sgn()*rnd(0.03,0.06)).toFixed(2);
+      p.bgam=clampK('bgam',BASE.bgam+Math.round(sgn()*rnd(30,70)));
+      if(Math.random()<.5){p.kneeP=Math.round(rnd(72,88));p.kneeS=Math.round(rnd(30,70));}
+      if(Math.random()<.4){p.clip=Math.round(rnd(88,95));}
+      p.chroma=clampK('chroma',BASE.chroma+Math.round(sgn()*rnd(20,45)));
+      if(Math.random()<.6){p.temp=clampK('temp',Math.round(BASE.temp*pick([0.6,0.75,1.35,1.6])/100)*100);}
+    }
+    if(scoreOf(p)<=55) return p;
+  }
+  return Object.assign({},BASE,{iris:Math.max(1.5,BASE.iris-2)});
+}
+
+/* ================= UI refs ================= */
+const $=id=>document.getElementById(id);
+const count=$('count'), titleO=$('title'), msgO=$('msg'), resO=$('result'), scopeBox=$('scopebox'), scopeC=$('scopeC');
+let state='title', diff=save.diff, timers=[], start=null, menuPage=0, menuShown=true, lastMenu=null, undoVal=null;
+function clearT(){timers.forEach(clearTimeout);timers=[];}
+function later(ms,f){timers.push(setTimeout(f,ms));}
+
+/* ================= controls definitions ================= */
+const KNOBS={
+  gR:{min:-200,max:200,step:1,lvl:'medium'}, gG:{min:-200,max:200,step:1,lvl:'medium'}, gB:{min:-200,max:200,step:1,lvl:'medium'},
+  pR:{min:-100,max:100,step:1,lvl:'medium'}, pG:{min:-100,max:100,step:1,lvl:'medium'}, pB:{min:-100,max:100,step:1,lvl:'medium'},
+  mped:{min:-100,max:100,step:1,lvl:'medium'}
+};
+const MENU=[
+  {name:'GAMMA',items:[
+    {k:'mgam',label:'M.GAMMA',min:0.35,max:0.55,step:0.01,fmt:v=>v.toFixed(2)},
+    {k:'bgam',label:'B.GAMMA',min:-99,max:99,step:1,fmt:v=>(v>0?'+':'')+v},
+    {k:'kneeP',label:'KNEE PT',min:70,max:100,step:0.5,fmt:v=>v>=100?'OFF':v.toFixed(1)+'%'},
+    {k:'kneeS',label:'KNEE SLP',min:0,max:99,step:1,fmt:v=>''+v}]},
+  {name:'COLOR',items:[
+    {k:'chroma',label:'CHROMA',min:-99,max:99,step:1,fmt:v=>(v>0?'+':'')+v+'%'},
+    {k:'temp',label:'COLOR TEMP',min:2000,max:15000,step:100,fmt:v=>v+'K'},
+    {k:'clip',label:'W.CLIP',min:85,max:109,step:0.5,fmt:v=>v.toFixed(1)+'%'},
+    null]}
+];
+const RANK={easy:0,medium:1,hard:2};
+const allowed=lvl=>RANK[diff]>=RANK[lvl];
+const live=()=>state==='shade';
+
+function setVal(k,v){
+  const m = KNOBS[k] || MENU.flatMap(p=>p.items).find(x=>x&&x.k===k);
+  v=Math.max(m.min,Math.min(m.max,Math.round(v/m.step)*m.step));
+  if(m.step<1) v=+v.toFixed(2);
+  if(P[k]===v) return; P[k]=v; refresh(); req();
+}
+
+/* knob dragging */
+document.querySelectorAll('.knob').forEach(el=>{
+  const k=el.dataset.k;
+  el.dataset.info = k.startsWith('menu') ? 'menuknob' : k;
+  let y0=0,v0=0,drag=false,lastTap=0;
+  const isPage = k==='menu4';
+  if(isPage) el.dataset.info='pageknob';
+  const target=()=>{ if(isPage) return null; if(k.startsWith('menu')){const it=MENU[menuPage].items[+k.slice(4)];return it;} return Object.assign({k},KNOBS[k]); };
+  const ok=()=>{ if(!live()) return false; if(isPage) return diff==='hard'; if(k.startsWith('menu')) return diff==='hard' && menuShown && !!target(); return allowed(KNOBS[k].lvl); };
+  const turnPage=d=>{ const np=Math.max(0,Math.min(MENU.length-1,menuPage+d)); menuShown=true; if(np!==menuPage){menuPage=np; lastMenu=null;} refresh(); };
+  el.addEventListener('pointerdown',e=>{
+    if(infoMode){showInfo(el.dataset.info);return;}
+    if(!ok()) return;
+    if(isPage){ drag=true; y0=e.clientY; v0=menuPage; el.setPointerCapture(e.pointerId); e.preventDefault(); return; }
+    // Omar 2026-11-06: double-tap a R/G/B knob or M.PED = back to 0
+    const now=performance.now();
+    if(KNOBS[k] && now-lastTap<500){ lastTap=0; drag=false; setVal(k,0); el.classList.add('zeroed'); setTimeout(()=>el.classList.remove('zeroed'),300); e.preventDefault(); return; }
+    lastTap=now;
+    const t=target(); drag=true; y0=e.clientY; v0=P[t.k]; el.setPointerCapture(e.pointerId);
+    if(k.startsWith('menu')){ if(lastMenu!==t.k){lastMenu=t.k; undoVal=P[t.k];} }
+    e.preventDefault();
+  });
+  el.addEventListener('pointermove',e=>{ if(!drag) return;
+    if(isPage){ const np=Math.max(0,Math.min(MENU.length-1,Math.round(v0+(y0-e.clientY)/(30*Z())))); if(np!==menuPage) turnPage(np-menuPage); return; }
+    const t=target(); const range=t.max-t.min;
+    const per = e.shiftKey? range/1600 : range/320; setVal(t.k, v0+(y0-e.clientY)*per); });
+  el.addEventListener('pointerup',()=>drag=false); el.addEventListener('pointercancel',()=>drag=false);
+  el.addEventListener('dblclick',e=>{ if(!KNOBS[k]||infoMode||!ok()) return; e.preventDefault(); setVal(k,0); el.classList.add('zeroed'); setTimeout(()=>el.classList.remove('zeroed'),300); });
+  el.addEventListener('wheel',e=>{ if(!ok()) return; e.preventDefault();
+    if(isPage){ turnPage(e.deltaY<0?1:-1); return; }
+    const t=target();
+    if(k.startsWith('menu') && lastMenu!==t.k){lastMenu=t.k; undoVal=P[t.k];}
+    setVal(t.k, P[t.k] + (e.deltaY<0?1:-1)*t.step*(e.shiftKey?1:(t.step<1? (t.k==='mgam'?1:2) : (t.max-t.min>300?5:2)))); },{passive:false});
+});
+function knobAngle(t,v){return -135+270*(v-t.min)/(t.max-t.min);}
+
+/* iris lever */
+const lever=$('lever'), handle=$('handle');
+const IR_MIN=1.5, IR_MAX=9; // n
+const Z=()=>parseFloat(document.getElementById('rcp').style.zoom)||1;
+const LPAD=44; // label + half the handle, top and bottom
+const LEVER_FEEL=344; // px of drag for the full iris range (same feel as before, whatever the lever length)
+const leverRange=()=>Math.max(20,lever.clientHeight-2*LPAD);
+function irisToY(n){return LPAD+leverRange()*((n-IR_MIN)/(IR_MAX-IR_MIN));} // top = OPEN, bottom = CLOSE (Omar's rule)
+(function(){let drag=false,y0,n0;
+  lever.addEventListener('pointerdown',e=>{ if(infoMode){showInfo('iris');return;} if(!live()) return;
+    drag=true;y0=e.clientY;n0=P.iris;lever.setPointerCapture(e.pointerId);e.preventDefault();});
+  lever.addEventListener('pointermove',e=>{ if(!drag) return; const r=leverRange();
+    const per=(IR_MAX-IR_MIN)/(LEVER_FEEL*Z())*(e.shiftKey?0.3:1); // fixed feel for fine riding; Shift = extra fine
+    let n=n0+(e.clientY-y0)*per; // drag down = close
+    n=Math.max(IR_MIN,Math.min(IR_MAX,Math.round(n*100)/100)); // smooth like a real lever; the readout shows the nearest 1/3 stop
+    if(n!==P.iris){P.iris=n;refresh();req();}});
+  lever.addEventListener('pointerup',()=>drag=false);lever.addEventListener('pointercancel',()=>drag=false);
+  lever.addEventListener('wheel',e=>{if(!live())return;e.preventDefault();P.iris=Math.max(IR_MIN,Math.min(IR_MAX,+(P.iris+(e.deltaY<0?-0.05:0.05)).toFixed(2)));refresh();req();},{passive:false});
+})();
+
+function btn(id,f,info){$(id).addEventListener('click',e=>{ if(infoMode){showInfo(info||$(id).dataset.info);return;} f(e);});}
+// ND ▲ = next filter up the turret (1→2→3→4), ▼ = back down (Omar 2026-11-06)
+btn('ndUp',()=>{if(!live())return; if(P.nd<4){P.nd++;refresh();req();}},'nd');
+btn('ndDn',()=>{if(!live())return; if(P.nd>1){P.nd--;refresh();req();}},'nd');
+btn('gainUp',()=>{if(!live())return; if(P.gain<24){P.gain+= P.gain<0?3:3;refresh();req();}},'gain');
+btn('gainDn',()=>{if(!live())return; if(P.gain>-6){P.gain-=3;refresh();req();}},'gain');
+btn('closeBtn',()=>{if(!live())return; P.closed=!P.closed;refresh();req();},'close');
+btn('menuBtn',()=>{if(!live()||diff!=='hard')return; if(!menuShown){menuShown=true;} else {menuPage=(menuPage+1)%MENU.length;} lastMenu=null;refresh();},'menu');
+btn('exitBtn',()=>{if(!live()||diff!=='hard')return; menuShown=false;refresh();},'exit');
+btn('undoBtn',()=>{if(!live()||diff!=='hard'||lastMenu==null)return; P[lastMenu]=undoVal; lastMenu=null; refresh();req();},'undo');
+btn('takeBtn',()=>{ if(state==='shade') take(); },'take');
+$('modeBtn').addEventListener('click',()=>{ if(infoMode){showInfo('diff');return;} goTitle('startScr');});
+document.querySelectorAll('.key.hint').forEach(el=>el.addEventListener('click',()=>{ if(infoMode){showInfo('h_'+el.dataset.hint);return;} useHint(el.dataset.hint); }));
+$('ccCol').addEventListener('click',()=>{ if(infoMode) showInfo('cc'); });
+btn('helpBtn',()=>useHelp(),'help');
+
+/* ================= refresh displays ================= */
+function refresh(){
+  if(coach.on) setTimeout(coachTick,0);
+  $('ndSeg').textContent=P.nd; $('ndInd').className='pill '+(P.nd===1?'std':'mod');
+  $('gainSeg').textContent=(P.gain>0?'+':'')+P.gain+'dB'; $('gainInd').className='pill '+(P.gain===0?'std':'mod');
+  $('irisSeg').textContent=P.closed?'CLS':fmtF(P.iris);
+  $('mpedSeg').textContent=(P.mped>0?'+':'')+P.mped;
+  $('closeBtn').classList.toggle('on',P.closed);
+  handle.style.top=irisToY(P.iris)+'px';
+  document.querySelectorAll('.knob').forEach(el=>{
+    const k=el.dataset.k; let t,v;
+    if(k==='menu4'){el.querySelector('.ptr').style.transform='rotate('+(MENU.length>1?-45+90*menuPage/(MENU.length-1):0)+'deg)';return;}
+    if(k.startsWith('menu')){t=MENU[menuPage].items[+k.slice(4)]; v=t?P[t.k]:0; if(!t){el.querySelector('.ptr').style.transform='rotate(0deg)';return;}}
+    else {t=KNOBS[k]; v=P[k]; const kv=$('kv_'+k); if(kv) kv.textContent=(v>0?'+':'')+v;}
+    el.querySelector('.ptr').style.transform='rotate('+knobAngle(t,v)+'deg)';
+  });
+  // menu strip
+  const ms=$('menustrip');
+  const showStrip = diff==='hard' && menuShown && (state==='shade');
+  ms.classList.toggle('hide',!showStrip);
+  ms.querySelectorAll('.cell').forEach(c=>c.remove());
+  $('menuTtl').textContent='PAINT › '+MENU[menuPage].name+' '+(menuPage+1)+'/'+MENU.length+' · KNOB 5 = page · F6 EXIT';
+  MENU[menuPage].items.forEach(it=>{const c=document.createElement('div');c.className='cell';c.innerHTML=it?`${it.label}<b>${it.fmt(P[it.k])}</b>`:'&nbsp;<b>&nbsp;</b>';ms.appendChild(c);});
+  $('menuBtn').classList.toggle('on',showStrip);
+  // locks
+  $('paintBlk').classList.toggle('locked',!allowed('medium'));
+  $('mpedCol').style.opacity=allowed('medium')?1:.3;
+  $('krow5').classList.toggle('off',diff!=='hard');
+  $('takeBtn').disabled=state!=='shade';
+  $('takeBtn').classList.toggle('live',state==='shade');
+  // hint keys: lit as in the design when they can be used this mode
+  document.querySelectorAll('.key.hint').forEach(el=>{const H=HINTS[el.dataset.hint], can=allowed(H.lvl);
+    el.classList.toggle('off',!can); el.classList.toggle('on',can && !!H.lit); el.classList.toggle('run',hintKey===el.dataset.hint);});
+  $('hintN').textContent=hintsUsed+'/'+HINT_MAX; $('hintN').style.color=hintsUsed>=HINT_MAX?'#ff6b6b':'';
+  $('glass').classList.toggle('hide',!(state==='title'||state==='hold'||state==='loading'));
+  $('infoBtn').classList.toggle('on',infoMode);
+  $('modeName').textContent=diff.toUpperCase();
+  const S=save.stats[diff]; $('avg').textContent=S.rounds?Math.round(S.sum/S.rounds)+'%':'–';
+  $('roundNo').textContent=S.rounds;
+  // help button
+  const unlocked = save.rounds>=5;
+  $('helpN').textContent = unlocked ? '×'+save.helps : '🔒';
+  $('helpBtn').disabled = !(unlocked && save.helps>0 && state==='shade');
+  $('helpBtn').classList.toggle('on', unlocked && save.helps>0 && state==='shade');
+  $('helpBtn').title = !unlocked ? 'Unlocks after 5 rounds' : (save.helps>0? 'Show scopes for 10 seconds' : 'Earn a SCOPES help every 3 missed rounds ('+(save.fails%3)+'/3)');
+}
+
+/* ================= flow ================= */
+function setDiff(d){diff=d;save.diff=d;persist();}
+const MODES={easy:{n:'EASY',chips:['IRIS','ND','GAIN']},
+  medium:{n:'MEDIUM',chips:['+ WHITES R G B','BLACKS R G B','M.PED']},
+  hard:{n:'HARD',chips:['+ PAINT MENU','GAMMA','KNEE','CHROMA','COLOR TEMP','W.CLIP']}};
+const SCR=['homeScr','startScr','howScr','statsScr'];
+/* ================= my photos (Omar 2026-11-06): players bring their own pictures =================
+   Stored in this browser only (IndexedDB), already cropped to 16:9 and sized 960x540 like the game pictures. */
+let MINE=[]; // [{id,src,added}]
+const MINE_DB = QA ? 'camshader-photos-qa' : 'camshader-photos';
+function mineDB(){ return new Promise((res,rej)=>{ const r=indexedDB.open(MINE_DB,1); r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id'}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function mineAll(){ try{ const db=await mineDB(); return await new Promise(res=>{ const q=db.transaction('photos').objectStore('photos').getAll(); q.onsuccess=()=>res((q.result||[]).sort((a,b)=>a.added-b.added)); q.onerror=()=>res([]); }); }catch(e){ return []; } }
+async function minePut(rec){ const db=await mineDB(); await new Promise((res,rej)=>{ const t=db.transaction('photos','readwrite'); t.objectStore('photos').put(rec); t.oncomplete=res; t.onerror=()=>rej(t.error); }); }
+async function mineDel(id){ const db=await mineDB(); await new Promise(res=>{ const t=db.transaction('photos','readwrite'); t.objectStore('photos').delete(id); t.oncomplete=res; t.onerror=res; }); }
+function fileTo169(file){ return new Promise((res,rej)=>{ const url=URL.createObjectURL(file); const im=new Image();
+  im.onload=()=>{ const c=document.createElement('canvas'); c.width=960; c.height=540; const x=c.getContext('2d');
+    const r=Math.max(960/im.naturalWidth,540/im.naturalHeight), w=im.naturalWidth*r, h=im.naturalHeight*r; x.imageSmoothingQuality='high'; x.drawImage(im,(960-w)/2,(540-h)/2,w,h);
+    URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg',0.88)); };
+  im.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error('not a picture')); }; im.src=url; }); }
+async function mineRefresh(){ MINE=await mineAll(); $('mineN').textContent=MINE.length; drawSrc(); drawPics(); }
+/* picture grids (Omar 2026-11-07): Start screen shows all 100 game pictures 4 across, or the player's 100 photo slots;
+   empty slots are dashed boxes that fill as photos are added; a new photo shows ANALYZING with a load bar while it is checked */
+const MINE_MAX=100; const THUMB={}; let PENDING=[];
+function thumbOf(id,src,cb){ if(THUMB[id]){cb(THUMB[id]);return;} const im=new Image(); im.onload=()=>{ const c=document.createElement('canvas'); c.width=192; c.height=108; c.getContext('2d').drawImage(im,0,0,192,108); THUMB[id]=c.toDataURL('image/jpeg',0.8); cb(THUMB[id]); }; im.src=src; }
+function fillThumbs(box){ const q=[...box.querySelectorAll('img[data-tid]')]; let i=0;
+  const step=()=>{ const n=Math.min(q.length,i+6); for(;i<n;i++){ const img=q[i], id=img.dataset.tid, rec=PICS.find(p=>p.id===id)||MINE.find(p=>p.id===id); if(rec) thumbOf(id,rec.src,u=>{img.src=u;}); } if(i<q.length) setTimeout(step,30); };
+  step(); }
+function gridHTML(kind){
+  if(kind==='game'){ const ids=PIC_IDS; return ids.map((id,i)=>`<div class="pslot"><img data-tid="${id}" alt=""><span class="pn">${i+1}</span></div>`).join(''); }
+  let h=MINE.map((m,i)=>`<div class="pslot"><img data-tid="${m.id}" alt=""><span class="pn">${i+1}</span><button data-del="${m.id}" aria-label="Remove photo ${i+1}">✕</button>${m.warn?`<span class="warn">${m.warn}</span>`:''}</div>`).join('');
+  h+=PENDING.map((p,k)=>`<div class="pslot busy" data-pend="${p.key}"><span class="pn">${MINE.length+k+1}</span><span class="pin"><span class="pt">ANALYZING…</span><span class="pbar"><i style="width:${p.pct}%"></i></span><span class="ps">${p.stage}</span></span></div>`).join('');
+  for(let i=MINE.length+PENDING.length;i<MINE_MAX;i++) h+=`<div class="pslot blank" data-add title="Add a photo"><span class="pn">${i+1}</span><span class="pin">+</span></div>`;
+  return h;
+}
+function drawGrid(){ const kind=(save.src||'game'); const g=$('startGrid');
+  $('gridHd').innerHTML = kind==='game' ? `<span>GAME PICTURES</span><span>${PIC_IDS.length} · RANDOM ORDER</span>`
+    : `<span>MY PHOTOS</span><span>${MINE.length}/${MINE_MAX}${MINE.length?'':' · TAP A BOX TO ADD'}</span>`;
+  $('mineNote').style.display=kind==='mine'?'':'none'; $('mineMsg').style.display=kind==='mine'?'':'none';
+  g.innerHTML=gridHTML(kind); fillThumbs(g); }
+function drawPics(){ if(!$('startScr').classList.contains('hide')) drawGrid(); }
+function setPend(p){ document.querySelectorAll(`[data-pend="${p.key}"]`).forEach(el=>{ el.querySelector('.pbar i').style.width=p.pct+'%'; el.querySelector('.ps').textContent=p.stage; }); }
+function analyse(src){ return new Promise(res=>{ const im=new Image(); im.onload=()=>{ const c=document.createElement('canvas'); c.width=160; c.height=90; const x=c.getContext('2d'); x.drawImage(im,0,0,160,90);
+    const d=x.getImageData(0,0,160,90).data, L=[]; let sat=0;
+    for(let i=0;i<d.length;i+=4){ const r=d[i],g=d[i+1],b=d[i+2]; L.push(.2126*r+.7152*g+.0722*b); const mx=Math.max(r,g,b), mn=Math.min(r,g,b); sat+=mx?(mx-mn)/mx:0; }
+    L.sort((a,b)=>a-b); const lo=L[Math.floor(L.length*.02)], hi=L[Math.floor(L.length*.98)]; sat/=L.length;
+    res(sat<0.08?'BLACK & WHITE?':(lo>45||hi<190)?'WASHED OUT?':''); }; im.src=src; }); }
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function drawSrc(){ document.querySelectorAll('[data-src]').forEach(b=>b.classList.toggle('on',b.dataset.src===(save.src||'game'))); }
+$('addIn').addEventListener('change',async e=>{ let files=[...e.target.files]; e.target.value=''; let ok=0,bad=0,warned=0;
+  const room=MINE_MAX-MINE.length-PENDING.length; if(files.length>room){ files=files.slice(0,Math.max(0,room)); }
+  if(!files.length){ $('mineMsg').textContent=`All ${MINE_MAX} boxes are full. Remove a photo first.`; return; }
+  save.src='mine'; persist(); drawSrc();
+  const jobs=files.map(f=>({f,key:'k'+Math.random().toString(36).slice(2,8),pct:0,stage:'READING'})); PENDING.push(...jobs); drawPics();
+  for(const p of jobs){
+    const t0=performance.now(); const tick=(pct,stage)=>{ p.pct=pct; p.stage=stage; setPend(p); };
+    try{
+      tick(15,'READING'); const src=await fileTo169(p.f);
+      tick(40,'CROPPING 16:9'); await wait(260);
+      tick(65,'WHITES + BLACKS'); const warn=await analyse(src); await wait(260);
+      tick(88,'COLOR'); await wait(220);
+      tick(100,warn?warn:'READY'); await wait(Math.max(160,900-(performance.now()-t0)));
+      await minePut({id:'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),src,added:Date.now(),warn});
+      ok++; if(warn) warned++;
+    }catch(err){ bad++; }
+    PENDING=PENDING.filter(x=>x!==p); MINE=await mineAll(); $('mineN').textContent=MINE.length; drawPics();
+  }
+  $('mineMsg').textContent=`Added ${ok} photo${ok===1?'':'s'}.`+(warned?` ${warned} look washed out or black & white — they work, but are hard to match.`:'')+(bad?` ${bad} could not be read.`:'');
+  await mineRefresh(); });
+document.addEventListener('click',e=>{ if(e.target.closest('.pslot.blank[data-add]')) $('addIn').click(); });
+document.addEventListener('click',async e=>{ const b=e.target.closest('.pgrid [data-del]'); if(!b) return; e.stopPropagation(); await mineDel(b.dataset.del); $('mineMsg').textContent='Removed.'; await mineRefresh(); });
+document.querySelectorAll('[data-src]').forEach(b=>b.addEventListener('click',()=>{ save.src=b.dataset.src; persist(); drawSrc(); drawPics(); }));
+mineRefresh();
+function avgOf(S){return S.rounds?Math.round(S.sum/S.rounds):0;}
+function starStr(n){return [0,1,2].map(i=>i<n?'★':'<i>★</i>').join('');}
+function showScr(id){ SCR.forEach(k=>$(k).classList.toggle('hide',k!==id)); titleO.scrollTop=0;
+  if(id==='homeScr'){ const all=Object.values(save.stats); const r=all.reduce((a,S)=>a+S.rounds,0), sm=all.reduce((a,S)=>a+S.sum,0);
+    $('homeTot').textContent = r? `Rounds ${r} · Avg ${Math.round(sm/r)}% · Best streak ${Math.max(...all.map(S=>S.bestStreak))}` : 'Your first round is waiting.';
+    if(!$('monA').src){ const pk=PICS[Math.floor(Math.random()*PICS.length)]; if(pk){$('monA').src=pk.src;$('monB').src=pk.src;} } }
+  if(id==='startScr'){ drawCards(); drawSrc(); drawGrid(); }
+  if(id==='howScr'){ buildManual(); buildSetup(); }
+  if(id==='statsScr'){ $('statsBody').innerHTML=`<table class="stab"><tr><th>MODE</th><th>ROUNDS</th><th>AVG</th><th>BEST</th><th>STREAK</th></tr>${Object.keys(MODES).map(k=>{const S=save.stats[k];
+      return `<tr><td>${MODES[k].n}</td><td>${S.rounds}</td><td>${S.rounds?avgOf(S)+'%':'–'}</td><td>${S.rounds?S.best+'%':'–'}</td><td>${S.bestStreak}</td></tr>`;}).join('')}</table>
+      <div class="tot" style="margin-top:12px;text-align:left">BEST = your best single round. STREAK = most rounds in a row with at least 1 star.</div>`; }
+}
+/* How to Play: a working copy of the controller; tap a part to read its manual card (Omar 2026-11-07) */
+const MKEY={homeBtn:'home',infoBtn:'info',takeBtn:'take',ndSeg:'nd',ndInd:'nd',gainSeg:'gain',gainInd:'gain',irisSeg:'iris',mpedSeg:'mped',
+  view:'screen',screen:'screen',glass:'screen',menustrip:'menustrip',statrow:'status',ccCol:'cc'};
+function manualKey(el){
+  for(let e=el; e && !e.classList?.contains('mrack'); e=e.parentElement){
+    const id=e.dataset?.mid;
+    if(e.dataset?.hint) return 'h_'+e.dataset.hint;
+    if(e.dataset?.info) return e.dataset.info;
+    if(id && MKEY[id]) return MKEY[id];
+    if(e.classList?.contains('statrow')) return 'status';
+  }
+  return null;
+}
+function buildManual(){
+  const box=$('mrack'); box.innerHTML='';
+  [...$('rcp').children].filter(c=>c.classList.contains('sec')||c.classList.contains('ear')).forEach(c=>{
+    const k=c.cloneNode(true);
+    k.querySelectorAll('[id]').forEach(e=>{ e.dataset.mid=e.id; e.removeAttribute('id'); });   // no duplicate ids
+    if(k.id){ k.dataset.mid=k.id; k.removeAttribute('id'); }
+    k.querySelectorAll('.hide').forEach(e=>{ if(e.dataset.mid!=='menustrip') e.classList.remove('hide'); });
+    k.querySelectorAll('.coachT,.mhit,.zeroed').forEach(e=>e.classList.remove('coachT','mhit','zeroed'));
+    k.querySelectorAll('[disabled]').forEach(e=>e.removeAttribute('disabled'));
+    [k,...k.querySelectorAll('.locked,.off')].forEach(e=>e.classList.remove('locked','off'));
+    k.querySelectorAll('.count,.hintflag,.ovl,.glass').forEach(e=>e.remove());
+    box.appendChild(k);
+  });
+  // a still picture on the little monitor
+  const cv=box.querySelector('canvas'); const pk=PICS.find(p=>!TRAIN_IDS.includes(p.id));
+  if(cv&&pk){ const im=new Image(); im.onload=()=>{ const x=cv.getContext('2d'); const r=Math.max(cv.width/im.width,cv.height/im.height),w=im.width*r,h=im.height*r; x.drawImage(im,(cv.width-w)/2,(cv.height-h)/2,w,h); }; im.src=pk.src; }
+  $('mH').textContent='Tap any part'; $('mP').textContent='Tap a knob, key, lever or display on the controller to see what it does, like a page in the manual.'; $('mT').textContent='';
+}
+$('mrack').addEventListener('click',e=>{
+  const key=manualKey(e.target); const I=key&&INFO[key]; if(!I) return;
+  $('mrack').querySelectorAll('.mhit').forEach(x=>x.classList.remove('mhit'));
+  let t=e.target; while(t&&t.parentElement&&t.parentElement!==$('mrack')&&!(t.dataset.info||t.dataset.hint||MKEY[t.dataset.mid]||t.classList.contains('statrow'))) t=t.parentElement;
+  if(t&&t.closest('[data-sect]')) t=t.closest('[data-sect]');
+  if(t) t.classList.add('mhit');
+  $('mH').textContent=I[0]; $('mP').textContent=I[1]; $('mT').textContent=I[2]||'';
+});
+/* SET UP YOUR SCREEN: one topic per row, text left, animated phone right */
+let plat=(/Android/i.test(navigator.userAgent))?'android':'ios';
+const SU=[
+ {n:'1',t:{ios:'AUTO-BRIGHTNESS',android:'ADAPTIVE BRIGHTNESS'},
+  p:'Your screen dims and brightens with the room light. If it changes between STUDY and FIX, the same picture looks different. Turn it off.',
+  path:{ios:'Settings › Accessibility › Display & Text Size › Auto-Brightness',android:'Settings › Display › Adaptive brightness'},
+  comp:'Mac: System Settings › Displays › Automatically adjust brightness. Windows: Settings › System › Display › Change brightness automatically.',
+  scr:{ios:{back:'‹ Accessibility',title:'Display & Text Size',rows:[['Bold Text','t0'],['Larger Text','c'],['Button Shapes','t0'],['Reduce White Point','t0'],['Auto-Brightness','T']]},
+       android:{back:'←',title:'Display',rows:[['Brightness level','c'],['Adaptive brightness','T'],['Dark theme','t0'],['Screen timeout','c']]}}},
+ {n:'2',t:{ios:'NIGHT SHIFT',android:'NIGHT LIGHT / EYE COMFORT'},
+  p:'Warms the screen to orange in the evening. Whites look yellow, so you end up "fixing" a color cast that is not in the camera.',
+  path:{ios:'Settings › Display & Brightness › Night Shift › Scheduled: off',android:'Settings › Display › Night Light (Samsung: Eye comfort shield)'},
+  comp:'Mac: System Settings › Displays › Night Shift. Windows: Settings › System › Display › Night light.',
+  scr:{ios:{back:'‹ Display & Brightness',title:'Night Shift',rows:[['Scheduled','T'],['From  Sunset','c'],['To  Sunrise','c'],['Color Temperature','dim']]},
+       android:{back:'←',title:'Display',rows:[['Brightness level','c'],['Adaptive brightness','t0'],['Night Light','T'],['Dark theme','t0']]}}},
+ {n:'3',t:{ios:'TRUE TONE',android:'COLOR MODE: NATURAL'},
+  p:'Tints the whole screen to match the room light. Nice for reading, wrong for matching a camera: it changes the whites you are judging.',
+  path:{ios:'Settings › Display & Brightness › True Tone',android:'Settings › Display › Colors › Natural (Samsung: Screen mode › Natural)'},
+  comp:'Mac: System Settings › Displays › True Tone.',
+  scr:{ios:{back:'‹ Settings',title:'Display & Brightness',rows:[['Brightness','c'],['True Tone','T'],['Night Shift','c'],['Auto-Lock','c']]},
+       android:{back:'←',title:'Colors',rows:[['Natural','RON'],['Boosted','r0'],['Adaptive','ROFF']]}}},
+ {n:'4',t:{ios:'BRIGHTNESS 60%–80%',android:'BRIGHTNESS 60%–80%'},
+  p:'Set it once and do not touch it while you play. The picture you study and the picture you fix are on the same screen, so staying the same matters more than the exact level.',
+  path:{ios:'Swipe down from the top right › Control Center › brightness slider',android:'Swipe down twice from the top › brightness slider'},
+  tip:{ios:'Want an exact number? The iPhone slider shows no %. In the Shortcuts app, add the action Set Brightness, set it to 70%, and tap that shortcut before you play.'},
+  comp:'Computer: set brightness in your display settings and leave it.',
+  scr:'bri'}
+];
+function phoneHTML(sc){
+  const and=plat==='android';
+  if(sc==='bri'){
+    return and? `<div class="phone and"><div class="notch"></div><div class="pscr"><div class="ptitle" style="margin-top:6px">Quick Settings</div><div class="andbar"><div class="ccfill"></div><span class="fing"></span></div><div class="cclab" style="margin:12px auto 0"><span class="a">100%</span><span class="b">80%</span></div></div></div>`
+      : `<div class="phone"><div class="notch"></div><div class="pscr"><div class="ptitle">Control Center</div><div class="ccwrap"><div class="ccbox"><div class="ccfill"></div><span class="ccsun">☀</span><span class="fing"></span></div><div class="cclab"><span class="a">100%</span><span class="b">80%</span></div></div></div></div>`;
+  }
+  const S=sc[plat];
+  const rows=S.rows.map(([l,k])=>{
+    let r='', cls='prow', f='';
+    if(k==='T'){ r='<span class="tg anim"></span>'; cls+=' hit'; f='<span class="fing"></span>'; }
+    else if(k==='t0') r='<span class="tg" style="background:'+(and?'#3c4043':'#39393d')+'"></span>';
+    else if(k==='c') r='<span class="pchev">›</span>';
+    else if(k==='dim') cls+=' dim';
+    else if(k==='RON'){ r='<span class="rad anim-on"></span>'; cls+=' hit'; f='<span class="fing"></span>'; }
+    else if(k==='ROFF') r='<span class="rad on anim-off"></span>';
+    else if(k==='r0') r='<span class="rad"></span>';
+    return `<div class="${cls}"><span>${l}</span>${r}${f}</div>`; }).join('');
+  return `<div class="phone${and?' and':''}"><div class="notch"></div><div class="pscr"><div class="pback">${S.back}</div><div class="ptitle">${S.title}</div><div class="plist">${rows}</div></div></div>`;
+}
+function buildSetup(){
+  document.querySelectorAll('[data-plat]').forEach(b=>b.classList.toggle('on',b.dataset.plat===plat));
+  $('suRows').innerHTML=SU.map(t=>`<div class="surow"><div class="sutxt"><div class="sun">STEP ${t.n}</div><h4>${t.t[plat]}</h4><p>${t.p}</p><div class="path">${t.path[plat]}</div>${t.tip&&t.tip[plat]?`<p class="sutip">${t.tip[plat]}</p>`:''}<p class="comp">${t.comp}</p></div>${phoneHTML(t.scr)}</div>`).join('');
+  $('suRows').style.display='flex'; $('suRows').style.flexDirection='column'; $('suRows').style.gap='10px';
+}
+document.querySelectorAll('[data-plat]').forEach(b=>b.addEventListener('click',()=>{ plat=b.dataset.plat; buildSetup(); }));
+function drawCards(){
+  $('dcards').innerHTML=Object.keys(MODES).map(k=>{const S=save.stats[k], M=MODES[k];
+    return `<div class="dcard${k===diff?' sel':''}" data-go="${k}"><div class="hd"><h3>${M.n}</h3>${k===save.diff&&S.rounds?'<span class="lp">LAST PLAYED</span>':`<span class="stz">${starStr(starsFor(S.best))}</span>`}</div>
+      <div class="chips">${M.chips.map(c=>`<span class="chip">${c}</span>`).join('')}</div>
+      <div class="st" style="display:flex;justify-content:space-between;align-items:center"><span>${S.rounds? `${S.rounds} rounds · avg ${avgOf(S)}%`:'Not played yet'}${save.trained[k]?'':' · <b style="color:var(--seg)">starts with training</b>'}</span>${save.trained[k]?`<button class="trainbtn" data-train="${k}">▶ TRAINING</button>`:''}</div></div>`;}).join('');
+}
+function goTitle(scr){
+  clearT(); endHint(); training=null; state='title'; hideAll(); $('rcp').classList.remove('study'); titleO.classList.remove('hide');
+  showScr(scr||'homeScr');
+  vctx.fillStyle='#000';vctx.fillRect(0,0,W,H);
+  refresh();
+}
+$('dcards').addEventListener('click',e=>{const c=e.target.closest('[data-go]');if(!c)return; diff=c.dataset.go; drawCards();});
+$('playBtn').addEventListener('click',()=>showScr('startScr'));
+$('homeBtn').addEventListener('click',()=>goTitle('homeScr'));
+$('howBtn').addEventListener('click',()=>showScr('howScr'));
+$('statsBtn').addEventListener('click',()=>showScr('statsScr'));
+titleO.addEventListener('click',e=>{ if(e.target.closest('[data-back]')) showScr('homeScr'); const bt=e.target.closest('[data-backto]'); if(bt) showScr(bt.dataset.backto); });
+$('startBtn').addEventListener('click',()=>{ setDiff(diff); training = save.trained[diff]? null : {i:0}; newRound(); });
+$('dcards').addEventListener('click',e=>{ const b=e.target.closest('[data-train]'); if(!b) return; e.stopPropagation(); diff=b.dataset.train; setDiff(diff); training={i:0}; newRound(); },true);
+function showTrainDone(){ hideAll(); resO.classList.remove('hide'); state='result'; refresh();
+  resO.innerHTML=`<div class="res" style="text-align:center;padding-top:40px"><div class="pct" style="font-size:26px;letter-spacing:.12em">TRAINING DONE</div>
+   <p style="color:#cfd3d8;font-size:13px;line-height:1.5;margin:16px 6px">${MODES[diff].n} is yours now. From here on there is no coach: study, forget, fix it from memory, TAKE. These rounds count.</p>
+   <p style="color:#8b93a0;font-size:11px">You can run the training again from the START screen.</p>
+   <button class="bigbtn" id="goReal" style="margin-top:24px">PLAY ${MODES[diff].n}</button></div>`;
+  $('goReal').onclick=()=>newRound(); }
+function hideAll(){coachOff();[titleO,msgO,resO,$('scopeZoom'),$('stage')].forEach(o=>o.classList.add('hide')); $('rcp').classList.remove('focus','gone','drawer','dark');scopeBox.classList.add('hide');count.classList.add('hide');}
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; } // fair shuffle: every order equally likely
+function nextPic(){
+  const mine = save.src==='mine' && MINE.length>0, pool = mine? MINE.map(m=>m.id) : PIC_IDS, qk = diff+(mine?'_mine':'');
+  let q=(save.queue[qk]||[]).filter(id=>pool.includes(id)); if(!q.length){q=shuffle(pool.slice()); if(q[0]===save.last[qk]&&q.length>1){q.push(q.shift());} }
+  const p=q.shift(); save.queue[qk]=q; save.last[qk]=p; persist(); return p;
+}
+let retrying=false, training=null; // training = {i:0..2} while the guided training runs
+async function newRound(retry){
+  retry = retry===true && !!srcFull && !!start; retrying=retry; coachOff();
+  clearT(); hideAll(); state='loading'; $('rcp').classList.add('study'); refresh();
+  if(!retry) await loadPic(training? TRAIN_PICS[diff][training.i] : (QS.get('pic')||nextPic()));
+  menuPage=0; menuShown=true; lastMenu=null; endHint(); hintsUsed=0;
+  if(!retry){ BASE=makeBase(); start= training? trainScramble(diff,training.i) : scramble(diff); } P=Object.assign({},BASE);
+  if(training) coachSay('Study this picture. Look at three things: how bright it is, the whites (are they clean white?) and the blacks (are they true black?).');
+  state='look'; req(); refresh();
+  // study: picture only, controller shown as a wire outline so no numbers can be copied
+  const bc=$('bigCount'); $('stageMsg').textContent=''; $('stageMsg').className='stagemsg'; $('stage').classList.remove('msgonly'); $('stage').classList.remove('hide'); $('rcp').classList.add('focus');
+  const fast=QA&&QS.has('fast');
+  let t=5; bc.textContent=t;
+  const tick=()=>{t--; if(t>0){bc.textContent=t; later(fast?120:1000,tick);} else cutToBlack(); };
+  later(fast?120:1000,tick);
+}
+function cutToBlack(){
+  state='hold'; req(); if(training) coachSay('Hold that picture in your head. Get ready: the camera is coming back wrong.'); const R=$('rcp'); R.classList.remove('focus'); R.classList.add('gone'); $('stage').classList.add('msgonly'); const gm=$('stageMsg'); gm.className='stagemsg'; void gm.offsetWidth; gm.textContent='GET READY'; gm.className='stagemsg ready';
+  const fast=QA&&QS.has('fast'), HOLD=fast?300:rnd(3000,5000), DRAWER=fast?300:900;
+  later(HOLD,()=>{ P=Object.assign({},start); state='drawer';
+    R.classList.remove('gone','study'); R.classList.add('dark'); R.style.setProperty('--dz',DRAWER+'ms'); R.classList.remove('drawer'); void R.offsetWidth; R.classList.add('drawer');
+    count.classList.add('hide'); req(); refresh();
+    later(DRAWER,()=>{ R.classList.remove('drawer','dark'); $('stage').classList.add('hide'); $('stage').classList.remove('msgonly'); $('stageMsg').className='stagemsg'; $('stageMsg').textContent=''; state='shade'; req(); refresh();
+      count.className='count rec'; count.textContent='● LIVE — MATCH IT, THEN TAKE'; count.classList.remove('hide');
+      if(training) coachStart(); }); });
+}
+function take(failed){
+  endHint(); state='result'; const pScore=failed?0:scoreOf(P); const stars=failed?0:starsFor(pScore); lastFailedByHints=!!failed;
+  coachOff();
+  if(!retrying && !training){ // a RETRY or a TRAINING round is practice: it does not change stats, streaks or SCOPES helps
+  const S=save.stats[diff]; S.rounds++; S.sum+=pScore; S.best=Math.max(S.best,pScore);
+  if(stars>0){S.streak++;S.bestStreak=Math.max(S.bestStreak,S.streak);} else {S.streak=0; save.fails++; if(save.rounds>=5 && save.fails%3===0){save.helps++;}}
+  save.rounds++; persist(); }
+  scopeBox.classList.add('hide'); count.classList.add('hide'); refresh();
+  showResult(pScore,stars);
+}
+
+/* ================= result ================= */
+let lastFailedByHints=false;
+function showResult(score,stars){
+  resO.classList.remove('hide');
+  const tips=adviceList();
+  const earned = !retrying && !training && stars===0 && save.rounds>5 && save.fails%3===0;
+  resO.innerHTML=`<div class="res">
+    <div class="head2"><div><div class="pct">${score}%</div><div class="stars">${[0,1,2].map(i=>`<span class="${i<stars?'on':''}">★</span>`).join('')}</div></div>
+      <div style="display:flex;gap:8px"><button class="key" id="resHome" style="height:40px;min-width:40px;font-size:15px" aria-label="Home">⌂</button><button class="key" id="retryBtn" style="height:40px;min-width:92px;font-size:13px;letter-spacing:.16em">RETRY</button><button class="key g on" id="nextBtn" style="height:40px;min-width:92px;font-size:13px;letter-spacing:.2em">NEXT</button></div></div>
+    <div style="font-size:12px;color:#cfd3d8;margin-top:4px">${lastFailedByHints?'<b style="color:#ff6b6b">4th hint — round failed.</b> You get 3 hints a round.':stars===3?'On the money. That camera is matched.':stars===2?'Close — a director would not notice.':stars===1?'Usable, but the shader next to you would see it.':'Missed it. Compare the two pictures.'}${earned?' <b style="color:var(--accent)">You earned a SCOPES help.</b>':''}${hintsUsed&&!lastFailedByHints?` <span style="color:#8b93a0">(hints used: ${hintsUsed})</span>`:''}${training?` <span style="color:var(--seg)">(training ${training.i+1}/3, not counted in stats)</span>`:retrying?' <span style="color:#8b93a0">(retry, not counted in stats)</span>':''}</div>
+    <div class="cap">YOUR PICTURE</div><canvas id="rYours" width="480" height="270"></canvas>
+    <div class="cap">CORRECT PICTURE</div><canvas id="rTarget" width="480" height="270"></canvas>
+    <div class="cap">CORRECT SETTINGS WERE</div><div style="font:700 11px/1.5 'Courier New',monospace;color:#9fd8ff">${correctLine()}</div>
+    <div class="cap">WHAT TO LOOK AT</div><ul class="tips">${tips.map(t=>`<li>${t}</li>`).join('')}</ul>
+    <div class="cap">SCOPES · colour dots = YOUR picture · white dots = the CORRECT picture · <span style="color:var(--seg)">TAP TO ENLARGE</span></div><div class="scopewrap" id="rScopeWrap"><canvas id="rScope" width="640" height="260"></canvas><span class="zoomi">⤢</span></div>
+    </div>`;
+  // draw yours (no noise) and target
+  process(srcFull.data,outImg.data,P,true);
+  const tmp=document.createElement('canvas');tmp.width=W;tmp.height=H;tmp.getContext('2d').putImageData(outImg,0,0);
+  $('rYours').getContext('2d').drawImage(tmp,0,0,480,270);
+  tmp.getContext('2d').putImageData(srcFull,0,0); $('rTarget').getContext('2d').drawImage(tmp,0,0,480,270);
+  drawScopes($('rScope'),false);
+  if(training){ const last=training.i>=2; $('nextBtn').textContent=last?'DONE':'NEXT';
+    $('nextBtn').onclick=()=>{ if(last){ save.trained[diff]=true; persist(); training=null; showTrainDone(); } else { training.i++; newRound(); } }; }
+  else $('nextBtn').onclick=()=>newRound();
+  $('retryBtn').onclick=()=>newRound(true); $('resHome').onclick=()=>goTitle('homeScr');
+  $('rScopeWrap').onclick=openScopeZoom;
+}
+function correctLine(){
+  const b=BASE, sg=v=>(v>0?'+':'')+v;
+  let t=`ND ${b.nd} (${ND_NAME[b.nd]}) · GAIN ${sg(b.gain)}dB · IRIS F${fmtF(b.iris)}`;
+  if(diff!=='easy') t+=`<br>GAIN R/G/B ${sg(b.gR)}/${sg(b.gG)}/${sg(b.gB)} · BLACK ${sg(b.pR)}/${sg(b.pG)}/${sg(b.pB)} · M.PED ${sg(b.mped)}`;
+  if(diff==='hard') t+=`<br>M.GAMMA ${b.mgam.toFixed(2)} · B.GAMMA ${sg(b.bgam)} · KNEE OFF · CHROMA ${sg(b.chroma)}% · ${b.temp}K · W.CLIP 109%`;
+  return t+`<br><span style="color:#8b9097">Other combinations that give the same picture count too (e.g. ND + gain vs iris).</span>`;
+}
+function channelStats(d){ // mean of highlights and shadows per channel, and luma
+  let hi=[0,0,0],hn=0,lo=[0,0,0],ln=0,ys=0,n=0;
+  for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2],y=.2126*r+.7152*g+.0722*b;ys+=y;n++;
+    if(y>150){hi[0]+=r;hi[1]+=g;hi[2]+=b;hn++;} else if(y<70){lo[0]+=r;lo[1]+=g;lo[2]+=b;ln++;}}
+  return {hi:hi.map(v=>hn?v/hn:0),lo:lo.map(v=>ln?v/ln:0),y:ys/n,hn,ln};
+}
+function cast(a){ // a = rgb diff (yours - correct); name the cast
+  const [r,g,b]=a, m=(r+g+b)/3, dr=r-m,dg=g-m,db=b-m;
+  const mx=Math.max(Math.abs(dr),Math.abs(dg),Math.abs(db)); if(mx<4) return null;
+  const names=[]; if(dr>3)names.push('red'); if(dg>3)names.push('green'); if(db>3)names.push('blue');
+  if(dr<-3&&!names.length)names.push('cyan'); if(dg<-3&&!names.length)names.push('magenta'); if(db<-3&&!names.length)names.push('yellow');
+  let fix=[]; if(dr>3)fix.push('R down');if(dr<-3)fix.push('R up');if(dg>3)fix.push('G down');if(dg<-3)fix.push('G up');if(db>3)fix.push('B down');if(db<-3)fix.push('B up');
+  return {name:names.join('/')||'off', fix:fix.join(', ')};
+}
+function adviceList(){
+  process(srcSmall.data,smallOut.data,P,false);
+  const A=channelStats(smallOut.data), T=channelStats(srcSmall.data), out=[];
+  const dy=A.y-T.y;
+  if(Math.abs(dy)>6) out.push(`Overall the picture is <b>${dy>0?'too bright':'too dark'}</b> — ${diff==='easy'?'iris / ND / gain':'iris first, then M.PED'} (${dy>0?'close down':'open up'}).`);
+  if(P.gain>0 && P.gain>BASE.gain) out.push(`You finished with <b>+${P.gain} dB gain</b> — gain adds noise. If you can, open the iris or pull ND instead.`);
+  if(P.nd>1 && P.iris<3) out.push(`ND ${ND_NAME[P.nd]} with a wide-open iris works, but ND is meant for <b>bright</b> scenes.`);
+  if(diff!=='easy'){
+    if(T.hn&&A.hn){const c=cast(A.hi.map((v,i)=>v-T.hi[i])); if(c) out.push(`Whites lean <b>${c.name}</b> → GAIN ${c.fix}.`);}
+    if(T.ln&&A.ln){const c=cast(A.lo.map((v,i)=>v-T.lo[i])); if(c) out.push(`Blacks lean <b>${c.name}</b> → BLACK ${c.fix}.`);}
+  }
+  if(diff==='hard'){
+    const dC=P.chroma-BASE.chroma, dG=P.mgam-BASE.mgam, dB=P.bgam-BASE.bgam;
+    if(Math.abs(dC)>=10) out.push(`Colour is <b>${dC>0?'over-saturated':'washed out'}</b> → CHROMA ${dC>0?'down':'up'}.`);
+    if(Math.abs(dG)>=0.02) out.push(`Mid-tones are <b>${dG>0?'lifted / flat':'heavy / contrasty'}</b> → M.GAMMA ${dG>0?'down':'up'}.`);
+    if(Math.abs(dB)>=15) out.push(`Shadow detail is <b>${dB>0?'lifted':'crushed'}</b> → B.GAMMA ${dB>0?'down':'up'}.`);
+    if(P.kneeP<95) out.push(`Highlights look <b>squashed</b> → KNEE point up / slope down.`);
+    if(P.clip<99) out.push(`Whites are <b>clipping grey</b> → W.CLIP up.`);
+    if(Math.abs(P.temp-BASE.temp)>=500) out.push(`COLOR TEMP is ${P.temp}K but the scene needed ${BASE.temp}K → picture leans <b>${P.temp<BASE.temp?'blue':'orange'}</b>.`);
+  }
+  if(!out.length) out.push('Nothing big to fix. Train the eye: compare skin, whites and the darkest areas.');
+  return out;
+}
+
+/* ================= scopes ================= */
+function drawScopes(cv,isHelp,part){
+  part=part||'both';
+  const x=cv.getContext('2d'), w=cv.width, h=cv.height; x.fillStyle='#000';x.fillRect(0,0,w,h);
+  const pw=part==='both'?Math.round(w*0.66):part==='parade'?w:0, vw=w-pw, colW=pw/3;
+  const k=part==='both'?1:part==='parade'?w/640:w/400;
+  process(srcSmall.data,smallOut.data,P,false);
+  const yours=smallOut.data, tgt=srcSmall.data;
+  x.lineWidth=k;x.font=Math.round(9*k)+'px monospace';
+  if(pw){
+  // graticule
+  x.strokeStyle='#1f3a5a';x.fillStyle='#4a6a8a';
+  for(let i=0;i<=4;i++){const y=6+(h-12)*(1-i/4);x.beginPath();x.moveTo(0,y);x.lineTo(pw,y);x.stroke();}
+  x.fillText('100',2,6+10*k);x.fillText('0',2,h-8);
+  for(let c=1;c<3;c++){x.beginPath();x.moveTo(c*colW,0);x.lineTo(c*colW,h);x.stroke();}
+  const plot=(d,colors,alpha)=>{
+    x.globalAlpha=alpha;
+    for(let c=0;c<3;c++){x.fillStyle=colors[c];
+      for(let yy=0;yy<SH;yy+=1)for(let xx=0;xx<SW;xx+=1){const i=(yy*SW+xx)*4; const v=d[i+c]/255;
+        x.fillRect(c*colW+2+xx*(colW-4)/SW, 6+(h-12)*(1-v), 1.2*k,1.2*k);} }
+    x.globalAlpha=1;
+  };
+  const boost=part==='both'?1:2.2; // enlarged view: dots are further apart, so draw them brighter
+  plot(tgt,['#ffffff','#ffffff','#ffffff'],0.22*boost); // correct picture = white dots
+  plot(yours,['#ff4d4d','#4dff6a','#4d8dff'],0.16*boost);
+  if(part==='parade'){x.font='bold '+Math.round(11*k)+'px monospace';x.fillStyle='#8aa6c2';['R','G','B'].forEach((n,c)=>x.fillText(n,c*colW+colW/2-4*k,h-10*k));}
+  }
+  if(!vw) return;
+  // vectorscope
+  const cx=pw+vw/2, cy=h/2, R=Math.min(vw,h)/2-6;
+  x.strokeStyle='#1f3a5a';x.beginPath();x.arc(cx,cy,R,0,Math.PI*2);x.stroke();x.beginPath();x.moveTo(cx-R,cy);x.lineTo(cx+R,cy);x.moveTo(cx,cy-R);x.lineTo(cx,cy+R);x.stroke();
+  // target boxes for 75% bars
+  const bars=[['R',[191,0,0]],['MG',[191,0,191]],['B',[0,0,191]],['CY',[0,191,191]],['G',[0,191,0]],['YL',[191,191,0]]];
+  const cbcr=(r,g,b)=>{const Y=.2126*r+.7152*g+.0722*b;return [(b-Y)/1.8556,(r-Y)/1.5748];};
+  x.fillStyle='#4a6a8a';
+  bars.forEach(([n,c])=>{const [cb,cr]=cbcr(c[0]/255,c[1]/255,c[2]/255);const px=cx+cb*R*1.9,py=cy-cr*R*1.9;x.strokeRect(px-4*k,py-4*k,8*k,8*k);x.fillText(n,px+5*k,py-5*k);});
+  const vplot=(d,col,alpha)=>{x.globalAlpha=alpha;x.fillStyle=col;
+    for(let i=0;i<d.length;i+=4){const [cb,cr]=cbcr(d[i]/255,d[i+1]/255,d[i+2]/255);x.fillRect(cx+cb*R*1.9,cy-cr*R*1.9,1.3*k,1.3*k);} x.globalAlpha=1;};
+  const vb=part==='both'?1:1.6; vplot(tgt,'#ffffff',0.2*vb); vplot(yours,'#7dffb0',0.14*vb);
+  // skin tone line (I-line approx, ~123°)
+  x.strokeStyle='#a0703a';x.setLineDash([3*k,3*k]);x.beginPath();x.moveTo(cx,cy);const a=-123*Math.PI/180;x.lineTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);x.stroke();x.setLineDash([]);
+}
+function openScopeZoom(){ const z=$('scopeZoom'); z.classList.remove('hide'); z.scrollTop=0;
+  drawScopes($('zParade'),false,'parade'); drawScopes($('zVector'),false,'vector'); }
+function closeScopeZoom(){ $('scopeZoom').classList.add('hide'); }
+$('zoomBack').addEventListener('click',closeScopeZoom);
+/* ================= guided training (Omar 2026-11-06) =================
+   First START of each level runs 3 coached rounds on that level's own training pictures.
+   The coach points at one control at a time, says which way to go, and moves on when it is close enough. */
+function trainScramble(d,i){
+  const b=BASE, p=Object.assign({},b);
+  const irisOff=x=>{ let n=b.iris+x; if(n>9||n<1.5) n=b.iris-x; return snapI(n); };
+  if(d==='easy'){
+    if(i===0) p.iris=irisOff(1.8);                                   // only the iris: too dark
+    if(i===1){ p.nd=b.nd>=3?1:b.nd+2; p.iris=irisOff(-0.8); }        // ND wrong, then ride the iris
+    if(i===2){ p.gain=Math.min(12,b.gain+9); p.iris=irisOff(0.9); }  // gain wrong, then ride the iris
+  }
+  if(d==='medium'){
+    if(i===0){ p.gR=clampK('gR',b.gR+95); p.gB=clampK('gB',b.gB-95); }                 // whites: warm cast
+    if(i===1){ p.pR=clampK('pR',b.pR-30); p.pB=clampK('pB',b.pB+30); p.mped=clampK('mped',b.mped+22); } // blacks + master black
+    if(i===2) return scramble('medium');
+  }
+  if(d==='hard'){
+    if(i===0){ p.mgam=+clampK('mgam',b.mgam+0.06).toFixed(2); p.bgam=clampK('bgam',b.bgam+55); p.kneeP=80; p.kneeS=55; } // GAMMA page
+    if(i===1){ p.chroma=clampK('chroma',b.chroma+40); p.temp=clampK('temp',Math.round(b.temp*1.6/100)*100); p.clip=90; }  // COLOR page
+    if(i===2) return scramble('hard');
+  }
+  return p;
+}
+const coach={on:false,steps:[],i:0,okAt:0};
+function coachSay(t){ const c=$('coach'); c.classList.remove('hide'); $('coachPrev').classList.add('off'); $('coachNext').classList.add('off'); $('coachHd').textContent=`TRAINING ${MODES[diff].n} · PIC ${training.i+1}/3`; $('coachTx').innerHTML=t; $('coachLive').textContent=''; }
+function coachOff(){ coach.on=false; $('coach').classList.add('hide'); $('spot').classList.add('hide'); document.querySelectorAll('.coachT').forEach(e=>e.classList.remove('coachT')); }
+$('coachSkip').addEventListener('click',()=>{ save.trained[diff]=true; persist(); training=null; coachOff(); });
+function knobEl(k){ return document.querySelector(`.knob[data-k="${k}"]`); }
+function dirWord(cur,goal,tol,up,down){ return Math.abs(cur-goal)<=tol ? '' : (cur<goal?up:down); }
+function buildSteps(){
+  const S=[], b=BASE, p=P, NAMES={gR:'R GAIN (whites)',gG:'G GAIN (whites)',gB:'B GAIN (whites)',pR:'R BLACK',pG:'G BLACK',pB:'B BLACK'};
+  // exposure
+  if(p.nd!==b.nd) S.push({el:()=>$('ndUp').parentNode, tx:()=>`<b>ND FILTER.</b> The ND is wrong for this scene. ND ▲ = more filter (darker), ▼ = less filter (brighter). Set it to <b>${b.nd}</b>.`,
+    live:()=>P.nd===b.nd?'':P.nd<b.nd?'▲ PRESS ND ▲':'▼ PRESS ND ▼', done:()=>P.nd===b.nd});
+  if(p.gain!==b.gain) S.push({el:()=>$('gainUp').parentNode, tx:()=>`<b>M.GAIN.</b> Gain is set wrong. More gain = brighter but noisier. Set it to <b>${(b.gain>0?'+':'')+b.gain}dB</b>.`,
+    live:()=>P.gain===b.gain?'':P.gain<b.gain?'▲ PRESS GAIN ▲':'▼ PRESS GAIN ▼', done:()=>P.gain===b.gain});
+  if(Math.abs(p.iris-b.iris)>0.1) S.push({el:()=>$('lever'), tx:()=>`<b>IRIS.</b> Now ride the iris by eye. Lever <b>UP = open = brighter</b>, down = close = darker. Watch the brightest parts: bright, but not blown out.`,
+    live:()=>dirWord(-P.iris,-b.iris,0.1,'▲ OPEN MORE (lever up)','▼ CLOSE MORE (lever down)'), done:()=>Math.abs(P.iris-b.iris)<=0.1}); // smooth lever: within 1/10 stop
+  // whites, blacks, master black
+  ['gR','gG','gB'].forEach(k=>{ if(Math.abs(p[k]-b[k])>5) S.push({el:()=>knobEl(k), tx:()=>`<b>WHITES · ${NAMES[k]}.</b> Look at something white. ${p[k]>b[k]?`It has too much ${k[1]==='R'?'red':k[1]==='G'?'green':'blue'} in it`:`It is missing ${k[1]==='R'?'red':k[1]==='G'?'green':'blue'}`}. Drag the knob up or down until the whites are clean. Double-tap = 0.`,
+    live:()=>dirWord(P[k],b[k],5,'▲ TURN UP','▼ TURN DOWN'), done:()=>Math.abs(P[k]-b[k])<=5}); });
+  ['pR','pG','pB'].forEach(k=>{ if(Math.abs(p[k]-b[k])>2) S.push({el:()=>knobEl(k), tx:()=>`<b>BLACKS · ${NAMES[k]}.</b> Look at the darkest shadows. ${p[k]>b[k]?'They lean '+(k[1]==='R'?'red':k[1]==='G'?'green':'blue'):'They lean '+(k[1]==='R'?'cyan':k[1]==='G'?'magenta':'yellow')}. Set this knob so the blacks are neutral. Double-tap = 0.`,
+    live:()=>dirWord(P[k],b[k],2,'▲ TURN UP','▼ TURN DOWN'), done:()=>Math.abs(P[k]-b[k])<=2}); });
+  if(Math.abs(p.mped-b.mped)>2) S.push({el:()=>$('mpedKnob'), tx:()=>`<b>M.PED (master black).</b> The blacks are ${p.mped>b.mped?'lifted and milky':'crushed'}. Turn M.PED until the shadows look like the picture you studied. Double-tap = 0.`,
+    live:()=>dirWord(P.mped,b.mped,2,'▲ TURN UP','▼ TURN DOWN'), done:()=>Math.abs(P.mped-b.mped)<=2});
+  // HARD: paint menu
+  const menuStep=(k,pg,idx,ok,tx,live)=>S.push({el:()=>{ if(!menuShown) return $('menuBtn'); if(menuPage!==pg) return knobEl('menu4'); return knobEl('menu'+idx); },
+    tx:()=> !menuShown?'<b>MENU.</b> Press <b>F5 MENU</b> to show the paint menu on the picture.' : menuPage!==pg?`<b>PAGE.</b> Turn <b>knob 5</b> to page <b>${MENU[pg].name}</b>.`:tx(),
+    live:()=> (!menuShown||menuPage!==pg)?'': live(), done:ok});
+  if(Math.abs(p.mgam-b.mgam)>0.005) menuStep('mgam',0,0,()=>Math.abs(P.mgam-b.mgam)<=0.005,()=>`<b>M.GAMMA (knob 1).</b> The mid-tones are ${p.mgam>b.mgam?'too light and flat':'too dark and heavy'}. Bring them back to the picture you studied.`,()=>dirWord(P.mgam,b.mgam,0.005,'▲ TURN UP','▼ TURN DOWN'));
+  if(Math.abs(p.bgam-b.bgam)>3) menuStep('bgam',0,1,()=>Math.abs(P.bgam-b.bgam)<=3,()=>`<b>B.GAMMA (knob 2).</b> Detail just above black is ${p.bgam>b.bgam?'lifted':'crushed'}. Fix the shadow detail.`,()=>dirWord(P.bgam,b.bgam,3,'▲ TURN UP','▼ TURN DOWN'));
+  if(p.kneeP<100) menuStep('kneeP',0,2,()=>P.kneeP>=100,()=>`<b>KNEE PT (knob 3).</b> The knee is on and squashes the highlights. Turn knee point all the way up to <b>OFF</b>.`,()=>'▲ TURN UP TO OFF');
+  if(Math.abs(p.chroma-b.chroma)>3) menuStep('chroma',1,0,()=>Math.abs(P.chroma-b.chroma)<=3,()=>`<b>CHROMA (knob 1).</b> The colours are ${p.chroma>b.chroma?'too loud':'too weak'}. Match the colour strength.`,()=>dirWord(P.chroma,b.chroma,3,'▲ TURN UP','▼ TURN DOWN'));
+  if(Math.abs(p.temp-b.temp)>100) menuStep('temp',1,1,()=>Math.abs(P.temp-b.temp)<=100,()=>`<b>COLOR TEMP (knob 2).</b> The whole picture is ${p.temp>b.temp?'too blue/cold':'too orange/warm'}. Set the colour temperature back.`,()=>dirWord(P.temp,b.temp,100,'▲ TURN UP','▼ TURN DOWN'));
+  if(p.clip<108) menuStep('clip',1,2,()=>P.clip>=108,()=>`<b>W.CLIP (knob 3).</b> The whites are clipped grey and flat. Turn white clip up to <b>109%</b>.`,()=>'▲ TURN UP TO 109%');
+  S.push({el:()=>$('takeBtn'), tx:()=>`<b>TAKE.</b> That's the match. Press <b>TAKE</b> to score it. (In real rounds there's no coach, so trust your eye.)`, live:()=>'', done:()=>false});
+  return S;
+}
+// spotlight: everything is shaded except the control being taught, the picture and the coach box
+function spotOn(el){ const sp=$('spot'), R=$('rcp'); if(!el){ sp.classList.add('hide'); return; }
+  const z=Z(), rr=R.getBoundingClientRect(), W2=R.offsetWidth, H2=R.offsetHeight;
+  const box=(e,pad)=>{ const r=e.getBoundingClientRect(); return [(r.left-rr.left)/z-pad,(r.top-rr.top)/z-pad,r.width/z+2*pad,r.height/z+2*pad]; };
+  const rrect=([x,y,w,h],rad)=>`M${x+rad},${y}H${x+w-rad}A${rad},${rad} 0 0 1 ${x+w},${y+rad}V${y+h-rad}A${rad},${rad} 0 0 1 ${x+w-rad},${y+h}H${x+rad}A${rad},${rad} 0 0 1 ${x},${y+h-rad}V${y+rad}A${rad},${rad} 0 0 1 ${x+rad},${y}Z`;
+  sp.setAttribute('viewBox',`0 0 ${W2} ${H2}`);
+  $('spotP').setAttribute('d',`M0,0H${W2}V${H2}H0Z `+rrect(box(el,7),10)+' '+rrect(box($('screen'),2),4)+' '+rrect(box($('coach'),0),9));
+  sp.classList.remove('hide'); }
+$('coachHome').addEventListener('click',()=>goTitle('homeScr'));
+$('coachNext').addEventListener('click',()=>{ if(!coach.on) return; coach.i=Math.min(coach.i+1,coach.steps.length-1); coachTick(); });
+$('coachPrev').addEventListener('click',()=>{ if(!coach.on) return; coach.i=Math.max(0,coach.i-1); coachTick(); });
+function coachStart(){ coach.steps=buildSteps(); coach.i=0; coach.on=true; coach.okAt=0; coachTick(); }
+function coachTick(){
+  if(!coach.on||!training) return;
+  document.querySelectorAll('.coachT').forEach(e=>e.classList.remove('coachT'));
+  const st=coach.steps[coach.i]; const c=$('coach'); c.classList.remove('hide');
+  $('coachHd').textContent=`TRAINING ${MODES[diff].n} · PIC ${training.i+1}/3 · STEP ${coach.i+1}/${coach.steps.length}`;
+  $('coachTx').innerHTML=st.tx(); const L=$('coachLive');
+  const el=st.el(); if(el) el.classList.add('coachT');
+  // the player decides when to move on (Omar 2026-11-06): ✓ shows, NEXT goes on, PREV goes back
+  if(st.done()){ L.textContent='✓ RIGHT THERE'; L.className='ok'; } else { L.textContent=st.live(); L.className=''; }
+  const last=coach.i>=coach.steps.length-1; $('coachPrev').classList.toggle('off',coach.i===0); $('coachNext').classList.toggle('off',last);
+  spotOn(el);
+}
+let helpTimer=null;
+function useHelp(){
+  if(state!=='shade'||save.rounds<5||save.helps<=0) return;
+  save.helps--; save.helpEver=true; persist();
+  scopeBox.style.top=$('menuBlk').offsetTop+'px'; scopeBox.style.height=($('filtBlk').offsetTop+$('filtBlk').offsetHeight-$('menuBlk').offsetTop)+'px'; scopeBox.classList.remove('hide'); drawScopes(scopeC,true);
+  let t=10; $('scopeT').textContent=t+'s';
+  clearInterval(helpTimer); helpTimer=setInterval(()=>{t--; $('scopeT').textContent=t+'s'; if(t<=0||state!=='shade'){clearInterval(helpTimer);scopeBox.classList.add('hide');}},1000);
+  refresh();
+}
+
+/* ================= hint keys (Omar 2026-11-06): ABB / AWB / AWC and AUTO · R · G · B · M.PED · ND · CC
+   Each one shows the picture with its controls set right for 2 s, then goes back. 3 a round; the 4th fails the round.
+   The knobs and readouts stay where the player left them, so the hint is the picture, not the numbers. ================= */
+const HINT_MAX=3;
+const HINTS={
+  abb:{name:'ABB',lvl:'medium',keys:['pR','pG','pB']},
+  awb:{name:'AWB',lvl:'medium',keys:['gR','gG','gB'],lit:1},
+  awc:{name:'AWC',lvl:'hard',keys:['mgam','bgam','kneeP','kneeS','chroma','clip']},
+  auto:{name:'AUTO',lvl:'easy',keys:['iris','nd','gain','closed'],lit:1},
+  r:{name:'R',lvl:'medium',keys:['gR','pR']},
+  g:{name:'G',lvl:'medium',keys:['gG','pG']},
+  b:{name:'B',lvl:'medium',keys:['gB','pB']},
+  mped:{name:'M.PED',lvl:'medium',keys:['mped']},
+  nd:{name:'ND',lvl:'easy',keys:['nd']},
+  cc:{name:'CC',lvl:'hard',keys:['temp'],lit:1}
+};
+let hintsUsed=0, hintKey=null, hintTimer=null;
+function shownP(){ if(!hintKey) return P; const q=Object.assign({},P); HINTS[hintKey].keys.forEach(k=>q[k]=BASE[k]); return q; }
+function useHint(h){
+  const H=HINTS[h]; if(state!=='shade'||!H||!allowed(H.lvl)) return;
+  hintsUsed++;
+  if(hintsUsed>HINT_MAX){ take(true); return; }
+  hintKey=h; const f=$('hintFlag'); f.classList.remove('hide'); f.classList.toggle('warn',hintsUsed>=HINT_MAX);
+  f.textContent=H.name+' HINT '+hintsUsed+'/'+HINT_MAX+(hintsUsed>=HINT_MAX?' · NEXT ONE FAILS':'');
+  clearTimeout(hintTimer); hintTimer=setTimeout(endHint, QA&&QS.has('fast')?400:2000);
+  refresh(); req();
+}
+function endHint(){ clearTimeout(hintTimer); if(!hintKey) return; hintKey=null; $('hintFlag').classList.add('hide'); if(typeof refresh==='function'){refresh(); req();} }
+
+/* ================= info cards (written from the AVE Camera Shading class + Sony "Basics of Camera Technology") ================= */
+const INFO={
+  info:['F3 INFO','Turns on info mode: tap any control and a card explains what it does. Tap F3 again to go back to shading.',''],
+  home:['HOME','Back to the home screen. The round you are in is not scored.',''],
+  screen:['PICTURE MONITOR','The camera picture. During STUDY it shows the correct picture; after GET READY it shows the live camera you are fixing. In HARD the paint menu appears along its bottom edge.','Judge the picture here, not the numbers.'],
+  status:['STATUS LINE','Shows the mode, the round number, your average score and how many hints you have used this round (3 allowed).',''],
+  menustrip:['PAINT MENU','In HARD the paint menu shows on the monitor. Knobs 1–4 change the item above them; knob 5 flips between the GAMMA and COLOR pages.',''],
+  iris:['IRIS LEVER','The lens aperture. Push the lever UP to OPEN the iris (brighter), pull it DOWN to CLOSE it (darker). It moves smoothly; the display reads the nearest mark on the lens scale (5.6 → 5 → 4.5 → 4). Each full F-stop (5.6 → 4 → 2.8) doubles or halves the light. Riding the iris is the shader\'s main job during a show.','Fix exposure with the iris first — it adds no noise.'],
+  mped:['M.PED (MASTER BLACK)','Master pedestal moves the black level of all three colours together. On the real panel it is the ring on top of the iris lever. Up = blacks go grey and the picture looks foggy; down = shadows crush to black.','Set blacks after the iris — the two work as a pair.'],
+  nd:['ND FILTER','Neutral Density filters sit in front of the sensor and cut light evenly across all colours, so they never change colour balance. 1 = clear, 2 = 1/4 (2 stops), 3 = 1/16 (4 stops), 4 = 1/64 (6 stops).','Use ND outdoors or under very bright light when the iris is already closed down a lot.'],
+  cc:['CC FILTER','Colour Conversion filters correct the colour of the light (tungsten vs daylight) before it reaches the sensor. The filter wheel is fixed on B in this game; the CC key is a hint.',''],
+  h_abb:['ABB (AUTO BLACK BALANCE) — HINT','For 2 seconds the camera shows the picture with BLACK R/G/B set right, then goes back to your settings. MEDIUM and HARD.','3 hints a round. The 4th fails the round.'],
+  h_awb:['AWB (AUTO WHITE BALANCE) — HINT','For 2 seconds the camera shows the picture with GAIN R/G/B (whites) set right, then goes back. On a real camera you point at a white card and press AWB. MEDIUM and HARD.','3 hints a round. The 4th fails the round.'],
+  h_awc:['AWC — HINT','For 2 seconds the picture shows the PAINT menu set right (gamma, black gamma, knee, chroma, white clip), then goes back. HARD only.','3 hints a round. The 4th fails the round.'],
+  h_auto:['AUTO (EXPOSURE) — HINT','For 2 seconds the camera picks the right iris, ND and gain, then goes back to yours. Use it to see how bright the picture should be.','3 hints a round. The 4th fails the round.'],
+  h_r:['R — HINT','For 2 seconds the red whites and red blacks are set right, then go back. MEDIUM and HARD.','3 hints a round. The 4th fails the round.'],
+  h_g:['G — HINT','For 2 seconds the green whites and green blacks are set right, then go back. MEDIUM and HARD.','3 hints a round. The 4th fails the round.'],
+  h_b:['B — HINT','For 2 seconds the blue whites and blue blacks are set right, then go back. MEDIUM and HARD.','3 hints a round. The 4th fails the round.'],
+  h_mped:['M.PED — HINT','For 2 seconds the master black is set right, then goes back. MEDIUM and HARD.','3 hints a round. The 4th fails the round.'],
+  h_nd:['ND — HINT','For 2 seconds the right ND filter drops in (your iris and gain stay), then it goes back.','3 hints a round. The 4th fails the round.'],
+  h_cc:['CC — HINT','For 2 seconds the colour temperature is set right, then goes back. HARD only.','3 hints a round. The 4th fails the round.'],
+  pageknob:['MENU PAGE KNOB','The 5th knob flips the PAINT menu page: GAMMA, then COLOR. HARD only.',''],
+  gain:['M.GAIN (MASTER GAIN)','Electronic boost of the sensor signal, in dB. +6 dB = one stop brighter, but it also lifts noise. 0 dB is the clean setting.','Gain is the last resort — open the iris or remove ND first.'],
+  gR:['GAIN R (WHITES)','Red channel level in the bright parts of the picture — white balance. Turn it up if whites look cyan, down if they look red.','Whites = R, G, B. Watch a white shirt or a bright wall.'],
+  gG:['GAIN G (WHITES)','Green channel level in the highlights. Up if whites look magenta, down if they look green. Most shaders leave green alone and balance R and B against it.',''],
+  gB:['GAIN B (WHITES)','Blue channel level in the highlights. Up if whites look yellow, down if they look blue.',''],
+  pR:['BLACK R (PEDESTAL)','Red level in the blacks — black balance. If the shadows look red, bring R down; if they look cyan, bring it up.','Turning a BLACK knob down pushes the shadows to its opposite: R down → cyan, G down → magenta, B down → yellow (the class: whites = R G B, blacks = M Y C).'],
+  pG:['BLACK G (PEDESTAL)','Green level in the blacks. Too much = green shadows, too little = magenta shadows.',''],
+  pB:['BLACK B (PEDESTAL)','Blue level in the blacks. Too much = blue shadows, too little = yellow/brown shadows.',''],
+  close:['IRIS CLOSE','Forces the iris fully closed (picture goes black). On real shows it is used for auto black balance.','Press again to re-open.'],
+  auto:['AUTO IRIS','Lets the camera set the iris on its own. Off in this game — your eye is doing the job. (The AUTO key in the PED row is a hint.)',''],
+  menu:['F5 MENU','Shows the paint menu on the picture (HARD). Press again for the next page, or turn the 5th knob.',''],
+  exit:['F6 EXIT','HARD only: closes the PAINT menu on the monitor. Press F5 MENU to open it again. In EASY and MEDIUM there is no menu, so F6 does nothing.',''],
+  undo:['F4 UNDO','Puts the last menu item you touched back to where it was before you touched it.',''],
+  menuknob:['MENU KNOBS','Knobs 1–4 change the menu item shown above them on the picture strip. Knob 5 flips the page. HARD only.','Page 1: M.GAMMA · B.GAMMA · KNEE POINT · KNEE SLOPE. Page 2: CHROMA · COLOR TEMP · WHITE CLIP.'],
+  mgam:['M.GAMMA','The curve between dark and bright. A lower number makes mid-tones darker and more contrasty, a higher number lifts them and flattens the look.',''],
+  bgam:['BLACK GAMMA','Changes contrast only near black, without touching mid-tones and highlights. Up shows more shadow detail (and noise); down crushes shadows.',''],
+  kneeP:['KNEE POINT','Where highlight compression starts. Above the knee point bright areas are squeezed so they don\'t blow out. Too low and highlights look grey and flat.',''],
+  kneeS:['KNEE SLOPE','How hard highlights above the knee point are squeezed. 0 = off in this game.',''],
+  chroma:['CHROMA','Overall colour saturation. Up = louder colour, down = toward black and white.',''],
+  temp:['COLOR TEMP','Tells the camera what colour the light is, in Kelvin. If the camera is set lower than the light (e.g. 3200K under daylight) the picture goes blue; set higher and it goes orange.',''],
+  clip:['WHITE CLIP','The ceiling of the signal. Set too low, whites flatten to a dull grey.',''],
+  take:['TAKE','Locks in your match and scores it against the correct picture.',''],
+  help:['F2 SCOPES (HELP)','Shows an RGB parade and a vectorscope for 10 seconds: colour dots = your picture, white dots = the correct one. Unlocks after 5 rounds; you earn one every 3 missed rounds.',''],
+  diff:['F1 MODE','EASY: iris, ND, gain. MEDIUM: + whites and blacks. HARD: + the paint menu.','']
+};
+let infoMode=false, infoKey=null;
+function showInfo(k){
+  const m=k==='menuknob'?INFO.menuknob:INFO[k]; if(!m) return;
+  if(infoKey===k && !$('info').classList.contains('hide')){$('info').classList.add('hide');infoKey=null;return;}
+  infoKey=k; $('infoH').textContent=m[0]; $('infoP').textContent=m[1]; $('infoTip').textContent=m[2]||''; $('info').classList.remove('hide');
+}
+$('infoBtn').addEventListener('click',()=>{infoMode=!infoMode;$('infoBtn').classList.toggle('on',infoMode);document.body.classList.toggle('infomode',infoMode);
+  if(infoMode){infoKey=null;showInfo('help');$('infoH').textContent='INFO MODE';$('infoP').textContent='Tap any knob, button or the iris lever to see what it does. Press F3 INFO again to go back to shading.';$('infoTip').textContent='';} else $('info').classList.add('hide');});
+// menu-strip items as info targets in info mode
+$('menustrip').addEventListener('click',e=>{if(!infoMode)return;const cells=[...$('menustrip').querySelectorAll('.cell')];const i=cells.indexOf(e.target.closest('.cell'));const it=MENU[menuPage].items[i];if(it)showInfo(it.k);});
+
+/* keyboard: space = start/take/next */
+addEventListener('keydown',e=>{ if(e.code!=='Space'&&e.code!=='Enter') return; e.preventDefault();
+  if(!$('scopeZoom').classList.contains('hide')){closeScopeZoom();return;}
+  if(state==='shade') take(); else if(state==='result'){ const n=$('nextBtn')||$('goReal'); if(n) n.click(); else newRound(); } });
+// The panel is designed at iPhone 16 size (393 x 852) and scaled to fill the window height (or width on a phone).
+function fit(){const r=$('rcp'); const z=Math.min(innerWidth/393, innerHeight/852); r.style.zoom=z; refresh();}
+addEventListener('resize',fit); fit();
+
+/* test hooks (qa only) */
+if(QA) window.__cs={get P(){return P},set(o){Object.assign(P,o);refresh();req();},score:()=>scoreOf(P),startP:()=>start,base:()=>BASE,state:()=>state,save:()=>save,DEF};
+
+goTitle();
+</script>
+</body>
+</html>
