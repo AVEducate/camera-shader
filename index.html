@@ -1225,9 +1225,9 @@ function showResult(score,stars){
     </div>`;
   // draw yours (no noise) and target
   process(srcFull.data,outImg.data,P,true);
-  const tmp=document.createElement('canvas');tmp.width=W;tmp.height=H;tmp.getContext('2d').putImageData(outImg,0,0);
-  $('rYours').getContext('2d').drawImage(tmp,0,0,480,270);
-  tmp.getContext('2d').putImageData(srcFull,0,0); $('rTarget').getContext('2d').drawImage(tmp,0,0,480,270);
+  // one scratch canvas PER picture: Safari draws a reused canvas late, so YOUR PICTURE showed the correct one (Omar 2026-12-01)
+  const blit=(img,id)=>{const t=document.createElement('canvas');t.width=W;t.height=H;t.getContext('2d').putImageData(img,0,0);$(id).getContext('2d').drawImage(t,0,0,480,270);};
+  blit(outImg,'rYours'); blit(srcFull,'rTarget');
   drawScopes($('rScope'),false);
   if(training){ const last=training.i>=2; $('nextBtn').textContent=last?'DONE':'NEXT';
     $('nextBtn').onclick=()=>{ if(last){ save.trained[diff]=true; persist(); training=null; showTrainDone(); } else { training.i++; newRound(); } }; }
