@@ -63,6 +63,7 @@ body{display:flex;justify-content:center;align-items:flex-start}
 .glass{position:absolute;inset:0;pointer-events:none;background:linear-gradient(118deg,transparent 0 34%,#ffffff16 34% 39%,transparent 39% 44%,#ffffff10 44% 47%,transparent 47% 70%,#ffffff12 70% 76%,transparent 76%),linear-gradient(#141a24,#0a0d12)}
 .ovl{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px}
 .ovl.hide,.hide{display:none!important}
+.hico{display:inline-block;height:.71em;width:.71em;vertical-align:baseline;fill:currentColor;margin-right:.35em}
 .count{position:absolute;top:5px;left:6px;color:#fff;font:800 8px/1 -apple-system,Helvetica,sans-serif;letter-spacing:.12em;background:#000b;border-radius:3px;padding:4px 6px}
 .count.num{font:900 22px/1 -apple-system,Helvetica,sans-serif;letter-spacing:0;min-width:30px;text-align:center;padding:4px 7px}
 #rcp.study .count{color:#fff!important}
@@ -410,7 +411,7 @@ body{display:flex;justify-content:center;align-items:flex-start}
 </head>
 <body>
 <div id="rcp">
-  <div class="ear" style="position:relative"><button id="homeBtn" class="homebtn" aria-label="Home">⌂ HOME</button></div>
+  <div class="ear" style="position:relative"><button id="homeBtn" class="homebtn" aria-label="Home"><svg class="hico" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0 10 4.7H8.8V10H6V6.6H4V10H1.2V4.7H0Z"/></svg>HOME</button></div>
 
   <!-- 1. header -->
   <div class="sec head"><span class="logo">AV EDUCATE</span><span class="model">AVE-RCP2026</span></div>
@@ -532,7 +533,7 @@ body{display:flex;justify-content:center;align-items:flex-start}
 
   <!-- overlays over the whole panel -->
   <div id="scopebox" class="hide"><div class="t"><span>SCOPES · YOURS (colour) vs CORRECT (grey)</span><span id="scopeT"></span></div><canvas id="scopeC" width="640" height="260"></canvas></div>
-  <div id="coach" class="hide"><div class="ch"><span id="coachHd">TRAINING</span><span><button id="coachHome">⌂ HOME</button><button id="coachSkip">SKIP</button></span></div><div id="coachTx"></div><div class="cnav"><div id="coachLive"></div><button id="coachPrev">◀ PREV</button><button id="coachNext">NEXT ▶</button></div></div>
+  <div id="coach" class="hide"><div class="ch"><span id="coachHd">TRAINING</span><span><button id="coachHome"><svg class="hico" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0 10 4.7H8.8V10H6V6.6H4V10H1.2V4.7H0Z"/></svg>HOME</button><button id="coachSkip">SKIP</button></span></div><div id="coachTx"></div><div class="cnav"><div id="coachLive"></div><button id="coachPrev">◀ PREV</button><button id="coachNext">NEXT ▶</button></div></div>
   <svg id="spot" class="hide" aria-hidden="true"><path id="spotP" fill-rule="evenodd"/></svg>
   <div id="stage" class="hide"><div class="stagepic"><canvas id="bigView" width="960" height="540"></canvas><div class="count num" id="bigCount"></div></div><div class="stagemsg" id="stageMsg"></div></div>
   <div class="panelovl" id="title">
@@ -906,7 +907,15 @@ btn('gainUp',()=>{if(!live())return; if(P.gain<24){P.gain+= P.gain<0?3:3;refresh
 btn('gainDn',()=>{if(!live())return; if(P.gain>-6){P.gain-=3;refresh();req();}},'gain');
 btn('closeBtn',()=>{if(!live())return; P.closed=!P.closed;refresh();req();},'close');
 btn('menuBtn',()=>{if(!live()||diff!=='hard')return; if(!menuShown){menuShown=true;} else {menuPage=(menuPage+1)%MENU.length;} lastMenu=null;refresh();},'menu');
-btn('exitBtn',()=>{if(!live()||diff!=='hard')return; menuShown=false;refresh();},'exit');
+let exitArmed=false, exitTimer=null;
+function exitReset(){ clearTimeout(exitTimer); exitArmed=false; if(state==='shade'){ count.className='count rec'; count.textContent='● LIVE — MATCH IT, THEN TAKE'; } }
+btn('exitBtn',()=>{ if(!live()) return;
+  if(exitArmed){ clearTimeout(exitTimer); exitArmed=false; goTitle('homeScr'); return; }
+  // 1st press = clear: close the PAINT menu and any hint view, then ask for a 2nd press
+  if(diff==='hard') menuShown=false; endHint(); refresh(); req();
+  exitArmed=true; count.className='count rec'; count.textContent='PRESS F6 AGAIN TO EXIT'; count.classList.remove('hide');
+  clearTimeout(exitTimer); exitTimer=setTimeout(exitReset,3000);
+},'exit');
 btn('undoBtn',()=>{if(!live()||diff!=='hard'||lastMenu==null)return; P[lastMenu]=undoVal; lastMenu=null; refresh();req();},'undo');
 btn('takeBtn',()=>{ if(state==='shade') take(); },'take');
 $('modeBtn').addEventListener('click',()=>{ if(infoMode){showInfo('diff');return;} goTitle('startScr');});
@@ -1144,7 +1153,7 @@ function drawCards(){
       <div class="st" style="display:flex;justify-content:space-between;align-items:center"><span>${S.rounds? `${S.rounds} rounds · avg ${avgOf(S)}%`:'Not played yet'}${save.trained[k]?'':' · <b style="color:var(--seg)">starts with training</b>'}</span>${save.trained[k]?`<button class="trainbtn" data-train="${k}">▶ TRAINING</button>`:''}</div></div>`;}).join('');
 }
 function goTitle(scr){
-  clearT(); endHint(); training=null; state='title'; hideAll(); $('rcp').classList.remove('study'); titleO.classList.remove('hide');
+  clearT(); endHint(); clearTimeout(exitTimer); exitArmed=false; training=null; state='title'; hideAll(); $('rcp').classList.remove('study'); titleO.classList.remove('hide');
   showScr(scr||'homeScr');
   vctx.fillStyle='#000';vctx.fillRect(0,0,W,H);
   refresh();
@@ -1197,7 +1206,7 @@ function cutToBlack(){
       if(training) coachStart(); }); });
 }
 function take(failed){
-  endHint(); state='result'; const pScore=failed?0:scoreOf(P); const stars=failed?0:starsFor(pScore); lastFailedByHints=!!failed;
+  endHint(); clearTimeout(exitTimer); exitArmed=false; state='result'; const pScore=failed?0:scoreOf(P); const stars=failed?0:starsFor(pScore); lastFailedByHints=!!failed;
   coachOff();
   if(!retrying && !training){ // a RETRY or a TRAINING round is practice: it does not change stats, streaks or SCOPES helps
   const S=save.stats[diff]; S.rounds++; S.sum+=pScore; S.best=Math.max(S.best,pScore);
@@ -1215,7 +1224,7 @@ function showResult(score,stars){
   const earned = !retrying && !training && stars===0 && save.rounds>5 && save.fails%3===0;
   resO.innerHTML=`<div class="res">
     <div class="head2"><div><div class="pct">${score}%</div><div class="stars">${[0,1,2].map(i=>`<span class="${i<stars?'on':''}">★</span>`).join('')}</div></div>
-      <div style="display:flex;gap:8px"><button class="key" id="resHome" style="height:40px;min-width:40px;font-size:15px" aria-label="Home">⌂</button><button class="key" id="retryBtn" style="height:40px;min-width:92px;font-size:13px;letter-spacing:.16em">RETRY</button><button class="key g on" id="nextBtn" style="height:40px;min-width:92px;font-size:13px;letter-spacing:.2em">NEXT</button></div></div>
+      <div style="display:flex;gap:8px"><button class="key" id="resHome" style="height:40px;min-width:40px;font-size:13px" aria-label="Home"><svg class="hico" style="margin:0" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0 10 4.7H8.8V10H6V6.6H4V10H1.2V4.7H0Z"/></svg></button><button class="key" id="retryBtn" style="height:40px;min-width:92px;font-size:13px;letter-spacing:.16em">RETRY</button><button class="key g on" id="nextBtn" style="height:40px;min-width:92px;font-size:13px;letter-spacing:.2em">NEXT</button></div></div>
     <div style="font-size:12px;color:#cfd3d8;margin-top:4px">${lastFailedByHints?'<b style="color:#ff6b6b">4th hint — round failed.</b> You get 3 hints a round.':stars===3?'On the money. That camera is matched.':stars===2?'Close — a director would not notice.':stars===1?'Usable, but the shader next to you would see it.':'Missed it. Compare the two pictures.'}${earned?' <b style="color:var(--accent)">You earned a SCOPES help.</b>':''}${hintsUsed&&!lastFailedByHints?` <span style="color:#8b93a0">(hints used: ${hintsUsed})</span>`:''}${training?` <span style="color:var(--seg)">(training ${training.i+1}/3, not counted in stats)</span>`:retrying?' <span style="color:#8b93a0">(retry, not counted in stats)</span>':''}</div>
     <div class="cap">YOUR PICTURE</div><canvas id="rYours" width="960" height="540"></canvas>
     <div class="cap">CORRECT PICTURE</div><canvas id="rTarget" width="960" height="540"></canvas>
@@ -1480,7 +1489,7 @@ const INFO={
   close:['IRIS CLOSE','Forces the iris fully closed (picture goes black). On real shows it is used for auto black balance.','Press again to re-open.'],
   auto:['AUTO IRIS','Lets the camera set the iris on its own. Off in this game — your eye is doing the job. (The AUTO key in the PED row is a hint.)',''],
   menu:['F5 MENU','Shows the paint menu on the picture (HARD). Press again for the next page, or turn the 5th knob.',''],
-  exit:['F6 EXIT','HARD only: closes the PAINT menu on the monitor. Press F5 MENU to open it again. In EASY and MEDIUM there is no menu, so F6 does nothing.',''],
+  exit:['F6 EXIT','Press once to clear: closes the PAINT menu (HARD) and any hint. Press again within 3 seconds to leave the round and go back to the home page.',''],
   undo:['F4 UNDO','Puts the last menu item you touched back to where it was before you touched it.',''],
   menuknob:['MENU KNOBS','Knobs 1–4 change the menu item shown above them on the picture strip. Knob 5 flips the page. HARD only.','Page 1: M.GAMMA · B.GAMMA · KNEE POINT · KNEE SLOPE. Page 2: CHROMA · COLOR TEMP · WHITE CLIP.'],
   mgam:['M.GAMMA','The curve between dark and bright. A lower number makes mid-tones darker and more contrasty, a higher number lifts them and flattens the look.',''],
